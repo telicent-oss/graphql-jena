@@ -145,6 +145,46 @@ public interface GraphAccess {
                                long offset, long limit);
 
     /**
+     * Follows a fixed path from each of the given nodes
+     * <p>
+     * Each step goes from the nodes reached so far across every triple, in any graph of the dataset, whose predicate is
+     * one of the step's predicates (any predicate if it has none), from subject to object ({@link EdgeDirection#OUT})
+     * or object to subject ({@link EdgeDirection#IN}), keeping the other end if it is of the step's {@link EndKind}.
+     * The answer for a start is the set of distinct ends of the last step: an end reached by several routes, or
+     * through the same triple in several graphs, is given once (with {@link Path#withPredicate()}, once per
+     * predicate).  With branches, every node the trunk reaches is followed down each branch, and its ends carry a
+     * group number shared by the ends read from the same trunk node.
+     * </p>
+     * <p>
+     * Ends come in an order that is stable for the same arguments while the dataset is unchanged, so pages made with
+     * {@link Path#page(long, long)} neither repeat nor miss ends.  The default answers hop by hop through
+     * {@link DatasetGraph#stream(Node, Node, Node, Node)}, which defines the expected answers for any other
+     * implementation.
+     * </p>
+     *
+     * @param dsg    Dataset graph, in the caller's transaction
+     * @param starts Nodes to start from
+     * @param path   Path to follow
+     * @return For each start, in the same order as {@code starts}, the ends reached; empty if none
+     */
+    default List<List<End>> follow(DatasetGraph dsg, List<Node> starts, Path path) {
+        return DefaultGraphAccess.followByStream(dsg, starts, path);
+    }
+
+    /**
+     * Counts the distinct ends that {@link #follow(DatasetGraph, List, Path)} gives each start, ignoring the path's
+     * offset and limit
+     *
+     * @param dsg    Dataset graph, in the caller's transaction
+     * @param starts Nodes to start from
+     * @param path   Path to follow
+     * @return Counts: for start {@code i} and branch {@code b}, at {@code i * path.outputs() + b}
+     */
+    default long[] countFollow(DatasetGraph dsg, List<Node> starts, Path path) {
+        return DefaultGraphAccess.countByStream(dsg, starts, path);
+    }
+
+    /**
      * Gets the {@link GraphAccess} implementation to use for a dataset, if one has been placed in its context and
      * it {@link #supports(DatasetGraph)} this dataset
      * <p>

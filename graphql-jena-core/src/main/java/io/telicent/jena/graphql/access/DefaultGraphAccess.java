@@ -108,6 +108,121 @@ public class DefaultGraphAccess implements GraphAccess {
     }
 
     /**
+     * Follows a path hop by hop through {@link DatasetGraph#stream(Node, Node, Node, Node)}: the expected answers of
+     * {@link GraphAccess#follow(DatasetGraph, List, Path)}
+     *
+     * @param dsg    Dataset graph
+     * @param starts Nodes to start from
+     * @param path   Path
+     * @return Ends per start
+     */
+    static List<List<End>> followByStream(DatasetGraph dsg, List<Node> starts, Path path) {
+        Objects.requireNonNull(starts, "Starts cannot be null");
+        Objects.requireNonNull(path, "Path cannot be null");
+        List<List<End>> out = new ArrayList<>(starts.size());
+        for (Node start : starts) {
+            if (start == null || !start.isConcrete()) {
+                throw new IllegalArgumentException("Starts must be concrete nodes");
+            }
+            Set<End> ends = new LinkedHashSet<>();
+            if (path.branches().isEmpty()) {
+                for (Link l : chain(dsg, path.steps(), start)) {
+                    add(ends, path, start, l, 0, 0);
+                }
+            } else {
+                Set<Node> trunkEnds = new LinkedHashSet<>();
+                if (path.steps().isEmpty()) {
+                    trunkEnds.add(start);
+                } else {
+                    chain(dsg, path.steps(), start).forEach(l -> trunkEnds.add(l.end()));
+                }
+                int group = 0;
+                for (Node trunkEnd : trunkEnds) {
+                    for (int b = 0; b < path.branches().size(); b++) {
+                        for (Link l : chain(dsg, path.branches().get(b), trunkEnd)) {
+                            add(ends, path, start, l, group, b);
+                        }
+                    }
+                    group++;
+                }
+            }
+            long limit = path.limit() == 0 ? Long.MAX_VALUE : path.limit();
+            out.add(ends.stream().skip(path.offset()).limit(limit).toList());
+        }
+        return out;
+    }
+
+    /**
+     * Counts the ends of {@link #followByStream(DatasetGraph, List, Path)}, ignoring offset and limit
+     *
+     * @param dsg    Dataset graph
+     * @param starts Nodes to start from
+     * @param path   Path
+     * @return Counts per start and branch
+     */
+    static long[] countByStream(DatasetGraph dsg, List<Node> starts, Path path) {
+        Path all = new Path(path.steps(), path.branches(), path.excludeStart(), path.withPredicate(), 0, 0);
+        List<List<End>> ends = followByStream(dsg, starts, all);
+        long[] counts = new long[starts.size() * path.outputs()];
+        for (int i = 0; i < ends.size(); i++) {
+            for (End e : ends.get(i)) {
+                counts[i * path.outputs() + e.branch()]++;
+            }
+        }
+        return counts;
+    }
+
+    /** A triple crossed by a step: its predicate and the node it reached */
+    private record Link(Node predicate, Node end) {
+    }
+
+    private static void add(Set<End> ends, Path path, Node start, Link l, int group, int branch) {
+        if (path.excludeStart() && l.end().equals(start)) {
+            return;
+        }
+        ends.add(new End(l.end(), path.withPredicate() ? l.predicate() : null, group, branch));
+    }
+
+    /** Takes each step in turn from {@code start}; the links of the last step */
+    private static Set<Link> chain(DatasetGraph dsg, List<Step> steps, Node start) {
+        Set<Node> nodes = Set.of(start);
+        Set<Link> links = Set.of();
+        for (Step step : steps) {
+            links = new LinkedHashSet<>();
+            for (Node n : nodes) {
+                links.addAll(step(dsg, step, n));
+            }
+            nodes = new LinkedHashSet<>();
+            for (Link l : links) {
+                nodes.add(l.end());
+            }
+        }
+        return links;
+    }
+
+    private static Set<Link> step(DatasetGraph dsg, Step step, Node node) {
+        Set<Link> links = new LinkedHashSet<>();
+        List<Node> predicates = step.predicates().isEmpty() ? List.of(Node.ANY) : step.predicates();
+        for (Node p : predicates) {
+            stream(dsg, node, p, step.direction()).forEach(q -> {
+                Node end = step.direction() == EdgeDirection.OUT ? q.getObject() : q.getSubject();
+                if (kindOk(step.kind(), end)) {
+                    links.add(new Link(q.getPredicate(), end));
+                }
+            });
+        }
+        return links;
+    }
+
+    private static boolean kindOk(EndKind kind, Node n) {
+        return switch (kind) {
+            case ANY -> true;
+            case NODE -> isNode(n);
+            case LITERAL -> n.isLiteral();
+        };
+    }
+
+    /**
      * Reduces quads to their distinct triples, in the order each triple is first seen
      *
      * @param quads Quads
