@@ -14,6 +14,7 @@ package io.telicent.jena.graphql.fetchers.telicent.graph;
 
 import graphql.schema.DataFetcher;
 import graphql.schema.DataFetchingEnvironment;
+import io.telicent.jena.graphql.access.GraphAccessLoaders;
 import io.telicent.jena.graphql.execution.telicent.graph.TelicentExecutionContext;
 import io.telicent.jena.graphql.schemas.telicent.graph.TelicentGraphSchema;
 import io.telicent.jena.graphql.schemas.telicent.graph.models.inputs.*;
@@ -23,6 +24,7 @@ import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.system.Txn;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
 /**
@@ -78,6 +80,51 @@ public abstract class AbstractPagingFetcher<TSource, TInput, TOutput> implements
             Stream<TInput> paged = applyLimitAndOffset(environment, input);
             return map(environment, dsg, source, paged);
         });
+    }
+
+    /**
+     * Fetches the output through the request's {@link GraphAccessLoaders}, batched with the same field of every other
+     * node at this level of the query, if this fetcher can do so for the given request
+     * <p>
+     * Used by {@link BatchingFetcher} when the request has loaders, which it only has when its dataset offers a
+     * {@link io.telicent.jena.graphql.access.GraphAccess}.  The output must equal what
+     * {@link #get(DataFetchingEnvironment)} would give.
+     * </p>
+     *
+     * @param environment Data Fetching Environment
+     * @param loaders     The request's loaders
+     * @return Future output, or {@code null} if this request is fetched by {@link #get(DataFetchingEnvironment)}
+     */
+    public final CompletableFuture<TOutput> fetchBatched(DataFetchingEnvironment environment,
+                                                         GraphAccessLoaders loaders) {
+        TelicentExecutionContext context = environment.getLocalContext();
+        DatasetGraph dsg = context.getDatasetGraph();
+        if (dsg != loaders.getDatasetGraph()) {
+            return null;
+        }
+        TSource source = getSource(environment);
+        List<Filter> filters = new ArrayList<>();
+        if (this.enableFilters()) {
+            createFilters(environment, filters);
+            filters.removeIf(IncludeAllFilter.class::isInstance);
+        }
+        return batched(environment, loaders, dsg, source, filters);
+    }
+
+    /**
+     * Fetches the output through the request's loaders, if this fetcher batches this request; see
+     * {@link #fetchBatched(DataFetchingEnvironment, GraphAccessLoaders)}.  By default it does not.
+     *
+     * @param environment Data Fetching Environment
+     * @param loaders     The request's loaders
+     * @param dsg         Dataset Graph
+     * @param source      Source object
+     * @param filters     Any argument driven filters
+     * @return Future output, or {@code null} if not batched
+     */
+    protected CompletableFuture<TOutput> batched(DataFetchingEnvironment environment, GraphAccessLoaders loaders,
+                                                 DatasetGraph dsg, TSource source, List<Filter> filters) {
+        return null;
     }
 
     /**

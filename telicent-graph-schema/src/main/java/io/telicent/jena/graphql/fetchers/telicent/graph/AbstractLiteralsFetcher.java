@@ -13,6 +13,11 @@
 package io.telicent.jena.graphql.fetchers.telicent.graph;
 
 import graphql.schema.DataFetchingEnvironment;
+import io.telicent.jena.graphql.access.End;
+import io.telicent.jena.graphql.access.EndKind;
+import io.telicent.jena.graphql.access.GraphAccessLoaders;
+import io.telicent.jena.graphql.access.Path;
+import io.telicent.jena.graphql.access.Step;
 import io.telicent.jena.graphql.execution.telicent.graph.TelicentExecutionContext;
 import io.telicent.jena.graphql.schemas.telicent.graph.models.TelicentGraphNode;
 import io.telicent.jena.graphql.schemas.telicent.graph.models.inputs.Filter;
@@ -21,6 +26,7 @@ import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.sparql.core.Quad;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
 /**
@@ -57,6 +63,19 @@ public abstract class AbstractLiteralsFetcher<TOutput>
         TelicentExecutionContext context = environment.getLocalContext();
         return context.getOrCompute(new NodeCacheKey(NodeKind.LITERALS, node.getNode()),
                                     () -> loadLiteralProperties(dsg, node));
+    }
+
+    /**
+     * A node's literal properties as a path: any predicate from the node, to literals, with the predicate
+     */
+    static final Path LITERALS = Path.of(Step.out().to(EndKind.LITERAL)).withPredicates();
+
+    @Override
+    protected CompletableFuture<TOutput> batched(DataFetchingEnvironment environment, GraphAccessLoaders loaders,
+                                                 DatasetGraph dsg, TelicentGraphNode node, List<Filter> filters) {
+        return loaders.follow(LITERALS, node.getNode())
+                      .thenApply(ends -> map(environment, dsg, node, applyLimitAndOffset(environment, ends.stream()
+                              .map(e -> Quad.create(Quad.defaultGraphIRI, node.getNode(), e.predicate(), e.node())))));
     }
 
     /**

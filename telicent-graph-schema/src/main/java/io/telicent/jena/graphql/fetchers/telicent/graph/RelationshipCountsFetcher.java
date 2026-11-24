@@ -15,6 +15,7 @@ package io.telicent.jena.graphql.fetchers.telicent.graph;
 import graphql.schema.DataFetcher;
 import graphql.schema.DataFetchingEnvironment;
 import io.telicent.jena.graphql.access.GraphAccess;
+import io.telicent.jena.graphql.access.GraphAccessLoaders;
 import io.telicent.jena.graphql.schemas.models.EdgeDirection;
 import io.telicent.jena.graphql.schemas.telicent.graph.models.NodePlaceholder;
 import io.telicent.jena.graphql.schemas.telicent.graph.models.TelicentGraphNode;
@@ -26,6 +27,7 @@ import org.apache.jena.sparql.core.Quad;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
 /**
@@ -87,5 +89,20 @@ public class RelationshipCountsFetcher extends AbstractRelationshipsFetcher<Inte
     protected Stream<Quad> applyLimitAndOffset(DataFetchingEnvironment environment, Stream<Quad> stream) {
         // Want the full count so don't apply paging
         return stream;
+    }
+
+    @Override
+    protected CompletableFuture<Integer> batched(DataFetchingEnvironment environment, GraphAccessLoaders loaders,
+                                                 DatasetGraph dsg, TelicentGraphNode node, List<Filter> filters) {
+        if (isSelected(environment, node)) {
+            // Another field of this request already built the list, so count that as get() does
+            return null;
+        }
+        Optional<Collection<Node>> predicates = graphAccessPredicates(filters);
+        if (predicates.isEmpty()) {
+            return null;
+        }
+        return loaders.countRelationships(this.direction, predicates.get(), node.getNode())
+                      .thenApply(Math::toIntExact);
     }
 }
