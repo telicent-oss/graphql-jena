@@ -25,6 +25,10 @@
     (`GraphAccess.supports()`), so a wrapper that filters what callers may see, e.g. by security labels, is never
     bypassed by the implementation of the store beneath it.  Datasets without one, including TDB2 and in-memory
     datasets, behave exactly as before.  See [Graph Access](docs/graph-access.md). (TC-787)
+  - `GraphAccess.follow` and `countFollow` follow a fixed path (`Path`, `Step`) from many nodes in one call, and
+    `GraphAccessLoaders` batches a field across every node of a level of a query; the Telicent Graph Schema's
+    `types`, `properties`, `instances` and their counts, and the relationship counts, use them when the dataset
+    provides a `GraphAccess`.  Batching can be turned off with `-Dgraphql.jena.graphAccess.batching=false`.
 
 
 # 0.12.4
