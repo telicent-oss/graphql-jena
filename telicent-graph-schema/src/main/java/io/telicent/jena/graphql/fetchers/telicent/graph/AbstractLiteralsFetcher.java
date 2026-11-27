@@ -13,7 +13,6 @@
 package io.telicent.jena.graphql.fetchers.telicent.graph;
 
 import graphql.schema.DataFetchingEnvironment;
-import io.telicent.jena.graphql.access.End;
 import io.telicent.jena.graphql.access.EndKind;
 import io.telicent.jena.graphql.access.GraphAccessLoaders;
 import io.telicent.jena.graphql.access.Path;
@@ -36,6 +35,10 @@ import java.util.stream.Stream;
 @SuppressWarnings("java:S119")
 public abstract class AbstractLiteralsFetcher<TOutput>
         extends AbstractPagingFetcher<TelicentGraphNode, Quad, TOutput> {
+    /**
+     * A node's literal properties as a path: any predicate from the node, to literals, with the predicate
+     */
+    static final Path LITERALS = Path.of(Step.out().to(EndKind.LITERAL)).withPredicates();
 
     /**
      * Default constructor
@@ -64,11 +67,6 @@ public abstract class AbstractLiteralsFetcher<TOutput>
         return context.getOrCompute(new NodeCacheKey(NodeKind.LITERALS, node.getNode()),
                                     () -> loadLiteralProperties(dsg, node));
     }
-
-    /**
-     * A node's literal properties as a path: any predicate from the node, to literals, with the predicate
-     */
-    static final Path LITERALS = Path.of(Step.out().to(EndKind.LITERAL)).withPredicates();
 
     @Override
     protected CompletableFuture<TOutput> batched(DataFetchingEnvironment environment, GraphAccessLoaders loaders,

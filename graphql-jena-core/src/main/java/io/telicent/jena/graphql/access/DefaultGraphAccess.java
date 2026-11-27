@@ -124,32 +124,40 @@ public class DefaultGraphAccess implements GraphAccess {
             if (start == null || !start.isConcrete()) {
                 throw new IllegalArgumentException("Starts must be concrete nodes");
             }
-            Set<End> ends = new LinkedHashSet<>();
-            if (path.branches().isEmpty()) {
-                for (Link l : chain(dsg, path.steps(), start)) {
-                    add(ends, path, start, l, 0, 0);
-                }
-            } else {
-                Set<Node> trunkEnds = new LinkedHashSet<>();
-                if (path.steps().isEmpty()) {
-                    trunkEnds.add(start);
-                } else {
-                    chain(dsg, path.steps(), start).forEach(l -> trunkEnds.add(l.end()));
-                }
-                int group = 0;
-                for (Node trunkEnd : trunkEnds) {
-                    for (int b = 0; b < path.branches().size(); b++) {
-                        for (Link l : chain(dsg, path.branches().get(b), trunkEnd)) {
-                            add(ends, path, start, l, group, b);
-                        }
-                    }
-                    group++;
-                }
-            }
+            Set<End> ends = path.branches().isEmpty() ? followTrunk(dsg, start, path) :
+                            followBranches(dsg, start, path);
             long limit = path.limit() == 0 ? Long.MAX_VALUE : path.limit();
             out.add(ends.stream().skip(path.offset()).limit(limit).toList());
         }
         return out;
+    }
+
+    private static Set<End> followTrunk(DatasetGraph dsg, Node start, Path path) {
+        Set<End> ends = new LinkedHashSet<>();
+        for (Link link : chain(dsg, path.steps(), start)) {
+            add(ends, path, start, link, 0, 0);
+        }
+        return ends;
+    }
+
+    private static Set<End> followBranches(DatasetGraph dsg, Node start, Path path) {
+        Set<Node> trunkEnds = new LinkedHashSet<>();
+        if (path.steps().isEmpty()) {
+            trunkEnds.add(start);
+        } else {
+            chain(dsg, path.steps(), start).forEach(link -> trunkEnds.add(link.end()));
+        }
+        Set<End> ends = new LinkedHashSet<>();
+        int group = 0;
+        for (Node trunkEnd : trunkEnds) {
+            for (int branch = 0; branch < path.branches().size(); branch++) {
+                for (Link link : chain(dsg, path.branches().get(branch), trunkEnd)) {
+                    add(ends, path, start, link, group, branch);
+                }
+            }
+            group++;
+        }
+        return ends;
     }
 
     /**
@@ -165,36 +173,48 @@ public class DefaultGraphAccess implements GraphAccess {
         List<List<End>> ends = followByStream(dsg, starts, all);
         long[] counts = new long[starts.size() * path.outputs()];
         for (int i = 0; i < ends.size(); i++) {
-            for (End e : ends.get(i)) {
-                counts[i * path.outputs() + e.branch()]++;
+            for (End end : ends.get(i)) {
+                counts[i * path.outputs() + end.branch()]++;
             }
         }
         return counts;
     }
 
-    /** A triple crossed by a step: its predicate and the node it reached */
+    /**
+     * A triple crossed by a step: its predicate and the node it reached
+     *
+     * @param predicate Predicate of the triple
+     * @param end       Node the step reached
+     */
     private record Link(Node predicate, Node end) {
     }
 
-    private static void add(Set<End> ends, Path path, Node start, Link l, int group, int branch) {
-        if (path.excludeStart() && l.end().equals(start)) {
+    private static void add(Set<End> ends, Path path, Node start, Link link, int group, int branch) {
+        if (path.excludeStart() && link.end().equals(start)) {
             return;
         }
-        ends.add(new End(l.end(), path.withPredicate() ? l.predicate() : null, group, branch));
+        ends.add(new End(link.end(), path.withPredicate() ? link.predicate() : null, group, branch));
     }
 
-    /** Takes each step in turn from {@code start}; the links of the last step */
+    /**
+     * Takes each step in turn from the start node
+     *
+     * @param dsg   Dataset graph
+     * @param steps Steps
+     * @param start Start node
+     * @return Links of the last step
+     */
     private static Set<Link> chain(DatasetGraph dsg, List<Step> steps, Node start) {
         Set<Node> nodes = Set.of(start);
         Set<Link> links = Set.of();
         for (Step step : steps) {
             links = new LinkedHashSet<>();
-            for (Node n : nodes) {
-                links.addAll(step(dsg, step, n));
+            for (Node node : nodes) {
+                links.addAll(step(dsg, step, node));
             }
             nodes = new LinkedHashSet<>();
-            for (Link l : links) {
-                nodes.add(l.end());
+            for (Link link : links) {
+                nodes.add(link.end());
             }
         }
         return links;
@@ -203,8 +223,8 @@ public class DefaultGraphAccess implements GraphAccess {
     private static Set<Link> step(DatasetGraph dsg, Step step, Node node) {
         Set<Link> links = new LinkedHashSet<>();
         List<Node> predicates = step.predicates().isEmpty() ? List.of(Node.ANY) : step.predicates();
-        for (Node p : predicates) {
-            stream(dsg, node, p, step.direction()).forEach(q -> {
+        for (Node predicate : predicates) {
+            stream(dsg, node, predicate, step.direction()).forEach(q -> {
                 Node end = step.direction() == EdgeDirection.OUT ? q.getObject() : q.getSubject();
                 if (kindOk(step.kind(), end)) {
                     links.add(new Link(q.getPredicate(), end));

@@ -166,8 +166,8 @@ question while a level of the query is fetched is answered by one call.  An exec
 for a dataset with no `GraphAccess`, so such a dataset runs exactly as before.  The batch functions complete at once,
 so they run on the calling thread, inside the request's read transaction.
 
-Batching can be turned off with the system property `graphql.jena.graphAccess.batching=false`; fields are then
-fetched one node at a time, through `GraphAccess` where a fetcher uses it.
+Batching can be turned off by setting the `GRAPH_ACCESS_BATCHING` environment variable/system property to `false`;
+fields are then fetched one node at a time, through `GraphAccess` where a fetcher uses it.
 
 ## Use in the Telicent Graph Schema
 

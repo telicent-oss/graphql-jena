@@ -76,6 +76,6 @@ public record Step(List<Node> predicates, EdgeDirection direction, EndKind kind)
      * @return Step
      */
     public Step to(EndKind kind) {
-        return new Step(predicates, direction, kind);
+        return new Step(this.predicates, this.direction, kind);
     }
 }

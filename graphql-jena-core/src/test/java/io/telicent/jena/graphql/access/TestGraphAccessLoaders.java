@@ -13,6 +13,7 @@
 package io.telicent.jena.graphql.access;
 
 import graphql.ExecutionResult;
+import graphql.schema.DataFetchingEnvironment;
 import graphql.schema.idl.RuntimeWiring;
 import graphql.schema.idl.SchemaParser;
 import graphql.schema.idl.TypeDefinitionRegistry;
@@ -31,6 +32,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.IntStream;
 
 /**
@@ -77,13 +79,19 @@ public class TestGraphAccessLoaders {
         @Override
         protected RuntimeWiring.Builder buildRuntimeWiring() {
             return RuntimeWiring.newRuntimeWiring()
-                                .type("Query", t -> t.dataFetcher("nodes", env -> IntStream.range(0, env.getArgument("n"))
-                                                                                         .mapToObj(TestGraphAccessLoaders::node)
-                                                                                         .toList()))
+                                .type("Query", t -> t.dataFetcher("nodes", LinksExecutor::nodes))
                                 .type("N", t -> t.dataFetcher("uri", env -> ((Node) env.getSource()).getURI())
-                                                 .dataFetcher("links", env -> GraphAccessLoaders.of(env)
-                                                                                                 .follow(LINKS, env.getSource())
-                                                                                                 .thenApply(ends -> ends.stream().map(End::node).toList())));
+                                                 .dataFetcher("links", LinksExecutor::links));
+        }
+
+        private static List<Node> nodes(DataFetchingEnvironment env) {
+            return IntStream.range(0, env.getArgument("n")).mapToObj(TestGraphAccessLoaders::node).toList();
+        }
+
+        private static CompletableFuture<List<Node>> links(DataFetchingEnvironment env) {
+            return GraphAccessLoaders.of(env)
+                                     .follow(LINKS, env.getSource())
+                                     .thenApply(ends -> ends.stream().map(End::node).toList());
         }
 
         @Override
@@ -139,15 +147,15 @@ public class TestGraphAccessLoaders {
 
     @Test
     public void givenBatchingTurnedOff_whenCreatingLoaders_thenNone() {
-        String before = System.getProperty(GraphAccessLoaders.BATCHING);
-        System.setProperty(GraphAccessLoaders.BATCHING, "false");
+        String before = System.getProperty(GraphAccessLoaders.ENV_GRAPH_ACCESS_BATCHING);
+        System.setProperty(GraphAccessLoaders.ENV_GRAPH_ACCESS_BATCHING, "false");
         try {
             Assert.assertNull(GraphAccessLoaders.forDataset(ring(3, new DefaultGraphAccess())));
         } finally {
             if (before == null) {
-                System.clearProperty(GraphAccessLoaders.BATCHING);
+                System.clearProperty(GraphAccessLoaders.ENV_GRAPH_ACCESS_BATCHING);
             } else {
-                System.setProperty(GraphAccessLoaders.BATCHING, before);
+                System.setProperty(GraphAccessLoaders.ENV_GRAPH_ACCESS_BATCHING, before);
             }
         }
     }

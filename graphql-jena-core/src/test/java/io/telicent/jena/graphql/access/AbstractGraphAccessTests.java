@@ -328,7 +328,7 @@ public abstract class AbstractGraphAccessTests {
             case 0 -> uri("t" + i);
             case 1 -> NodeFactory.createBlankNode("t" + i);
             case 2 -> NodeFactory.createLiteralString("t" + i);
-            default -> NodeFactory.createLiteralDT(Integer.toString(i), org.apache.jena.datatypes.xsd.XSDDatatype.XSDinteger);
+            default -> NodeFactory.createLiteralDT(Integer.toString(i), XSDDatatype.XSDinteger);
         };
     }
 
@@ -362,8 +362,8 @@ public abstract class AbstractGraphAccessTests {
                     case NODE -> to.isURI() || to.isBlank();
                     case LITERAL -> to.isLiteral();
                 };
-                if (nodes.contains(from) && kind && (step.predicates().isEmpty() || step.predicates()
-                                                                                            .contains(t.getPredicate()))) {
+                boolean predicate = step.predicates().isEmpty() || step.predicates().contains(t.getPredicate());
+                if (nodes.contains(from) && kind && predicate) {
                     links.add(new Link(t.getPredicate(), to));
                 }
             }

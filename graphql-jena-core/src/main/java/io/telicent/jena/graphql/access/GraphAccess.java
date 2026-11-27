@@ -152,12 +152,12 @@ public interface GraphAccess {
      * or object to subject ({@link EdgeDirection#IN}), keeping the other end if it is of the step's {@link EndKind}.
      * The answer for a start is the set of distinct ends of the last step: an end reached by several routes, or
      * through the same triple in several graphs, is given once (with {@link Path#withPredicate()}, once per
-     * predicate).  With branches, every node the trunk reaches is followed down each branch, and its ends carry a
+     * predicate). With branches, every node the trunk reaches is followed down each branch, and its ends carry a
      * group number shared by the ends read from the same trunk node.
      * </p>
      * <p>
      * Ends come in an order that is stable for the same arguments while the dataset is unchanged, so pages made with
-     * {@link Path#page(long, long)} neither repeat nor miss ends.  The default answers hop by hop through
+     * {@link Path#page(long, long)} neither repeat nor miss ends. The default answers hop by hop through
      * {@link DatasetGraph#stream(Node, Node, Node, Node)}, which defines the expected answers for any other
      * implementation.
      * </p>

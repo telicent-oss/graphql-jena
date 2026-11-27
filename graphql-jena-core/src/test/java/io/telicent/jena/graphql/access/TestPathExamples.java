@@ -21,15 +21,11 @@ import org.apache.jena.system.Txn;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 /**
  * The worked examples of docs/graph-access.md: shortcut paths of the IES ontology, each followed on a small IES-shaped
- * dataset.  The ontology's terms appear only here, as the predicates a fetcher would supply.
+ * dataset. The ontology's terms appear only here, as the predicates a fetcher would supply.
  */
 public class TestPathExamples {
 

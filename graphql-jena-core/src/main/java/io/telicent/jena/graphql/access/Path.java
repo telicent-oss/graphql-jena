@@ -20,7 +20,7 @@ import java.util.Objects;
  * A fixed path for {@link GraphAccess#follow}: a trunk of steps from each start, then optionally two or more branches,
  * each a short chain of steps, read from every node the trunk reaches
  * <p>
- * Paths are plain graph questions: the fetcher that uses one supplies its predicates.  Paths are immutable and equal
+ * Paths are plain graph questions: the fetcher that uses one supplies its predicates. Paths are immutable and equal
  * by value, so they can key a per-request cache or data loader.
  * </p>
  *
@@ -89,7 +89,8 @@ public record Path(List<Step> steps, List<List<Step>> branches, boolean excludeS
      */
     @SafeVarargs
     public final Path branches(List<Step>... branches) {
-        return new Path(steps, List.of(branches), excludeStart, withPredicate, offset, limit);
+        return new Path(this.steps, List.of(branches), this.excludeStart, this.withPredicate, this.offset,
+                        this.limit);
     }
 
     /**
@@ -98,7 +99,7 @@ public record Path(List<Step> steps, List<List<Step>> branches, boolean excludeS
      * @return Path
      */
     public Path withPredicates() {
-        return new Path(steps, branches, excludeStart, true, offset, limit);
+        return new Path(this.steps, this.branches, this.excludeStart, true, this.offset, this.limit);
     }
 
     /**
@@ -107,7 +108,7 @@ public record Path(List<Step> steps, List<List<Step>> branches, boolean excludeS
      * @return Path
      */
     public Path excludingStart() {
-        return new Path(steps, branches, true, withPredicate, offset, limit);
+        return new Path(this.steps, this.branches, true, this.withPredicate, this.offset, this.limit);
     }
 
     /**
@@ -118,7 +119,7 @@ public record Path(List<Step> steps, List<List<Step>> branches, boolean excludeS
      * @return Path
      */
     public Path page(long offset, long limit) {
-        return new Path(steps, branches, excludeStart, withPredicate, offset, limit);
+        return new Path(this.steps, this.branches, this.excludeStart, this.withPredicate, offset, limit);
     }
 
     /**
@@ -127,6 +128,6 @@ public record Path(List<Step> steps, List<List<Step>> branches, boolean excludeS
      * @return Number of outputs
      */
     public int outputs() {
-        return Math.max(1, branches.size());
+        return Math.max(1, this.branches.size());
     }
 }

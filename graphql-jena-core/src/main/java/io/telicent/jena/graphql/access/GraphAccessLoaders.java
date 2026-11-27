@@ -14,6 +14,7 @@ package io.telicent.jena.graphql.access;
 
 import graphql.schema.DataFetchingEnvironment;
 import io.telicent.jena.graphql.schemas.models.EdgeDirection;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.jena.graph.Node;
 import org.apache.jena.sparql.core.DatasetGraph;
 import org.dataloader.BatchLoader;
@@ -21,14 +22,9 @@ import org.dataloader.DataLoader;
 import org.dataloader.DataLoaderFactory;
 import org.dataloader.DataLoaderRegistry;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 
 /**
  * A request's data loaders over a dataset's {@link GraphAccess}: the same question asked of many nodes while a level of
@@ -36,12 +32,18 @@ import java.util.concurrent.CompletableFuture;
  * <p>
  * Created per request by an executor whose dataset has a {@link GraphAccess} (see {@link #forDataset(DatasetGraph)}),
  * and handed to graphql-java as the request's {@link DataLoaderRegistry}, through which fetchers find it again
- * ({@link #of(DataFetchingEnvironment)}).  A dataset with no {@link GraphAccess} gets none, so its fetchers run as they
- * always have.  One loader is made for each distinct question on first use, keyed by value, so it needs no knowledge
- * of any schema.  Its batch functions complete at once, on the calling thread, inside the request's read transaction.
+ * ({@link #of(DataFetchingEnvironment)}). A dataset with no {@link GraphAccess} gets none, so its fetchers run as they
+ * always have. One loader is made for each distinct question on first use, keyed by value, so it needs no knowledge
+ * of any schema. Its batch functions complete at once, on the calling thread, inside the request's read transaction.
  * </p>
  */
 public class GraphAccessLoaders extends DataLoaderRegistry {
+    /**
+     * The environment variable/system property that turns batching off when set to {@code false}: fields are then
+     * fetched one node at a time, still through the dataset's {@link GraphAccess} where a fetcher uses it. Batching is
+     * on by default.
+     */
+    public static final String ENV_GRAPH_ACCESS_BATCHING = "GRAPH_ACCESS_BATCHING";
 
     private final DatasetGraph dsg;
     private final GraphAccess access;
@@ -59,23 +61,31 @@ public class GraphAccessLoaders extends DataLoaderRegistry {
     }
 
     /**
-     * System property that turns batching off when set to {@code false}: fields are then fetched one node at a time,
-     * still through the dataset's {@link GraphAccess} where a fetcher uses it.  Batching is on by default.
-     */
-    public static final String BATCHING = "graphql.jena.graphAccess.batching";
-
-    /**
      * Creates the loaders for a request over the given dataset, if it has a {@link GraphAccess} and batching is on
      *
      * @param dsg Dataset graph
      * @return Loaders, or {@code null} if the dataset has no graph access or batching is off
      */
     public static GraphAccessLoaders forDataset(DatasetGraph dsg) {
-        if ("false".equalsIgnoreCase(System.getProperty(BATCHING))) {
+        if (!isBatchingEnabled()) {
             return null;
         }
         GraphAccess access = GraphAccess.get(dsg);
         return access == null ? null : new GraphAccessLoaders(dsg, access);
+    }
+
+    /**
+     * Gets whether batching is enabled, which it is unless {@value #ENV_GRAPH_ACCESS_BATCHING} is set to {@code false}
+     *
+     * @return True if batching is enabled
+     */
+    public static boolean isBatchingEnabled() {
+        // Try the environment variable first, then the system property
+        String value = System.getenv(ENV_GRAPH_ACCESS_BATCHING);
+        if (StringUtils.isBlank(value)) {
+            value = System.getProperty(ENV_GRAPH_ACCESS_BATCHING);
+        }
+        return !"false".equalsIgnoreCase(value);
     }
 
     /**
@@ -106,7 +116,8 @@ public class GraphAccessLoaders extends DataLoaderRegistry {
      * @return Future ends, as {@link GraphAccess#follow(DatasetGraph, List, Path)} gives them for this node
      */
     public CompletableFuture<List<End>> follow(Path path, Node start) {
-        DataLoader<Node, List<End>> loader = loader(new FollowKey(path), () -> starts -> CompletableFuture.completedFuture(
+        FollowKey key = new FollowKey(path);
+        DataLoader<Node, List<End>> loader = loader(key, () -> starts -> CompletableFuture.completedFuture(
                 this.access.follow(this.dsg, starts, path)));
         return loader.load(start);
     }
@@ -120,16 +131,12 @@ public class GraphAccessLoaders extends DataLoaderRegistry {
      */
     public CompletableFuture<Long> countFollow(Path path, Node start) {
         if (!path.branches().isEmpty()) {
-            throw new IllegalArgumentException("Counts of a path with branches are per branch, use GraphAccess directly");
+            throw new IllegalArgumentException(
+                    "Counts of a path with branches are per branch, use GraphAccess directly");
         }
-        DataLoader<Node, Long> loader = loader(new CountKey(path), () -> starts -> {
-            long[] counts = this.access.countFollow(this.dsg, starts, path);
-            List<Long> out = new ArrayList<>(counts.length);
-            for (long c : counts) {
-                out.add(c);
-            }
-            return CompletableFuture.completedFuture(out);
-        });
+        CountKey key = new CountKey(path);
+        DataLoader<Node, Long> loader = loader(key, () -> starts -> CompletableFuture.completedFuture(
+                toList(this.access.countFollow(this.dsg, starts, path))));
         return loader.load(start);
     }
 
@@ -144,16 +151,19 @@ public class GraphAccessLoaders extends DataLoaderRegistry {
      * {@link GraphAccess#countRelationships(DatasetGraph, List, EdgeDirection, Collection)} gives it
      */
     public CompletableFuture<Long> countRelationships(EdgeDirection direction, Collection<Node> predicates, Node node) {
-        List<Node> ps = predicates == null ? List.of() : List.copyOf(new LinkedHashSet<>(predicates));
-        DataLoader<Node, Long> loader = loader(new RelationshipCountKey(direction, ps), () -> nodes -> {
-            long[] counts = this.access.countRelationships(this.dsg, nodes, direction, ps);
-            List<Long> out = new ArrayList<>(counts.length);
-            for (long c : counts) {
-                out.add(c);
-            }
-            return CompletableFuture.completedFuture(out);
-        });
+        List<Node> distinct = predicates == null ? List.of() : List.copyOf(new LinkedHashSet<>(predicates));
+        RelationshipCountKey key = new RelationshipCountKey(direction, distinct);
+        DataLoader<Node, Long> loader = loader(key, () -> nodes -> CompletableFuture.completedFuture(
+                toList(this.access.countRelationships(this.dsg, nodes, direction, distinct))));
         return loader.load(node);
+    }
+
+    private static List<Long> toList(long[] counts) {
+        List<Long> list = new ArrayList<>(counts.length);
+        for (long count : counts) {
+            list.add(count);
+        }
+        return list;
     }
 
     private record FollowKey(Path path) {
@@ -167,7 +177,7 @@ public class GraphAccessLoaders extends DataLoaderRegistry {
 
     @SuppressWarnings({ "unchecked", "rawtypes" })
     private synchronized <V> DataLoader<Node, V> loader(Object key,
-                                                        java.util.function.Supplier<BatchLoader<Node, V>> batch) {
+                                                        Supplier<BatchLoader<Node, V>> batch) {
         String name = this.names.computeIfAbsent(key, k -> "graph-access-" + this.names.size());
         DataLoader existing = this.getDataLoader(name);
         if (existing != null) {

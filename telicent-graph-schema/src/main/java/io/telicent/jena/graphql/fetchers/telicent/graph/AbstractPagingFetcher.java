@@ -87,7 +87,7 @@ public abstract class AbstractPagingFetcher<TSource, TInput, TOutput> implements
      * node at this level of the query, if this fetcher can do so for the given request
      * <p>
      * Used by {@link BatchingFetcher} when the request has loaders, which it only has when its dataset offers a
-     * {@link io.telicent.jena.graphql.access.GraphAccess}.  The output must equal what
+     * {@link io.telicent.jena.graphql.access.GraphAccess}. The output must equal what
      * {@link #get(DataFetchingEnvironment)} would give.
      * </p>
      *
@@ -113,7 +113,7 @@ public abstract class AbstractPagingFetcher<TSource, TInput, TOutput> implements
 
     /**
      * Fetches the output through the request's loaders, if this fetcher batches this request; see
-     * {@link #fetchBatched(DataFetchingEnvironment, GraphAccessLoaders)}.  By default it does not.
+     * {@link #fetchBatched(DataFetchingEnvironment, GraphAccessLoaders)}. By default it does not.
      *
      * @param environment Data Fetching Environment
      * @param loaders     The request's loaders

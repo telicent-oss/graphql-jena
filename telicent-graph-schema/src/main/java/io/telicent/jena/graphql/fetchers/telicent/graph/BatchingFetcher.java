@@ -44,15 +44,6 @@ public final class BatchingFetcher<TOutput> implements DataFetcher<Object> {
         this.fetcher = Objects.requireNonNull(fetcher, "Fetcher cannot be null");
     }
 
-    /**
-     * Gets the wrapped fetcher
-     *
-     * @return Fetcher
-     */
-    public AbstractPagingFetcher<?, ?, TOutput> getFetcher() {
-        return this.fetcher;
-    }
-
     @Override
     public Object get(DataFetchingEnvironment environment) throws Exception {
         GraphAccessLoaders loaders = GraphAccessLoaders.of(environment);

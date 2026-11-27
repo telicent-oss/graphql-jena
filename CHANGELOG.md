@@ -28,7 +28,8 @@
   - `GraphAccess.follow` and `countFollow` follow a fixed path (`Path`, `Step`) from many nodes in one call, and
     `GraphAccessLoaders` batches a field across every node of a level of a query; the Telicent Graph Schema's
     `types`, `properties`, `instances` and their counts, and the relationship counts, use them when the dataset
-    provides a `GraphAccess`.  Batching can be turned off with `-Dgraphql.jena.graphAccess.batching=false`.
+    provides a `GraphAccess`.  Batching can be turned off by setting the `GRAPH_ACCESS_BATCHING` environment
+    variable/system property to `false`. (TC-788)
 
 
 # 0.12.4
