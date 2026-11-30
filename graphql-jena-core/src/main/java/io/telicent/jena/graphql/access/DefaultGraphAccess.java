@@ -72,7 +72,9 @@ public class DefaultGraphAccess implements GraphAccess {
         if (limit < 0) {
             throw new IllegalArgumentException("limit cannot be negative");
         }
-        return distinct(stream(dsg, node, direction, predicates)).skip(offset).limit(limit);
+        return distinct(stream(dsg, node, direction, predicates)).skip(offset)
+                                                                 .limit(limit)
+                                                                 .map(t -> Quad.create(Quad.defaultGraphIRI, t));
     }
 
     /**
@@ -104,13 +106,12 @@ public class DefaultGraphAccess implements GraphAccess {
     }
 
     /**
-     * Removes quads that differ only by graph, keeping the first quad seen for each triple
+     * Reduces quads to their distinct triples, in the order each triple is first seen
      *
      * @param quads Quads
-     * @return Stream with one quad per distinct triple
+     * @return Stream of distinct triples
      */
-    private static Stream<Quad> distinct(Stream<Quad> quads) {
-        Set<Triple> seen = new HashSet<>();
-        return quads.sequential().filter(q -> seen.add(q.asTriple()));
+    private static Stream<Triple> distinct(Stream<Quad> quads) {
+        return quads.map(Quad::asTriple).distinct();
     }
 }

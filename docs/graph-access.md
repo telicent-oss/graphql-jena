@@ -93,11 +93,12 @@ public class OutgoingCountFetcher implements DataFetcher<Long> {
                 return access.countRelationships(dsg, List.of(node), EdgeDirection.OUT, null)[0];
             }
             // No GraphAccess: stream and de-duplicate as before
-            Set<Triple> seen = new HashSet<>();
-            return dsg.stream(Node.ANY, node, Node.ANY, Node.ANY)
-                      .filter(q -> q.getObject().isURI() || q.getObject().isBlank())
-                      .filter(q -> seen.add(q.asTriple()))
-                      .count();
+            try (Stream<Quad> quads = dsg.stream(Node.ANY, node, Node.ANY, Node.ANY)) {
+                return quads.filter(q -> q.getObject().isURI() || q.getObject().isBlank())
+                            .map(Quad::asTriple)
+                            .distinct()
+                            .count();
+            }
         });
     }
 }
