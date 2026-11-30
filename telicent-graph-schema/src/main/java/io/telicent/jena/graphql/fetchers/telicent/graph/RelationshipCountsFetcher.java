@@ -66,9 +66,8 @@ public class RelationshipCountsFetcher extends AbstractRelationshipsFetcher<Inte
         if (access != null) {
             Optional<Collection<Node>> predicates = graphAccessPredicates(filters);
             if (predicates.isPresent()) {
-                long[] counts = access.countRelationships(dsg, List.of(node.getNode()), this.direction,
-                                                          predicates.get());
-                return Optional.of(Math.toIntExact(counts[0]));
+                return Optional.of(Math.toIntExact(
+                        access.countNodeRelationships(dsg, node.getNode(), this.direction, predicates.get())));
             }
         }
         // Count as the relationships stream past, rather than building a list that would be held until the request

@@ -13,6 +13,8 @@
 package io.telicent.jena.graphql.access;
 
 import io.telicent.jena.graphql.schemas.models.EdgeDirection;
+import org.apache.jena.graph.Node;
+import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.sparql.core.DatasetGraphFactory;
 import org.apache.jena.sparql.core.DatasetGraphWrapper;
@@ -102,6 +104,24 @@ public class TestGraphAccessLookup {
         // When and Then
         Assert.assertTrue(new DefaultGraphAccess().supports(dsg));
         Assert.assertTrue(new DefaultGraphAccess().supports(new DatasetGraphWrapper(dsg)));
+    }
+
+    @Test
+    public void givenOneNode_whenCounting_thenSameAsCountingAListOfThatNode() {
+        // Given
+        DatasetGraph dsg = DatasetGraphFactory.createTxnMem();
+        Node a = AbstractGraphAccessTests.uri("a");
+        Node p = AbstractGraphAccessTests.uri("p");
+        dsg.add(Quad.defaultGraphIRI, a, p, AbstractGraphAccessTests.uri("b"));
+        dsg.add(AbstractGraphAccessTests.uri("g"), a, p, AbstractGraphAccessTests.uri("b"));
+        dsg.add(AbstractGraphAccessTests.uri("g"), a, p, AbstractGraphAccessTests.uri("c"));
+        GraphAccess access = new DefaultGraphAccess();
+
+        // When and Then
+        Assert.assertEquals(access.countNodeRelationships(dsg, a, EdgeDirection.OUT, null), 2L);
+        Assert.assertEquals(access.countNodeRelationships(dsg, a, EdgeDirection.OUT, null),
+                            access.countRelationships(dsg, List.of(a), EdgeDirection.OUT, null)[0]);
+        Assert.assertEquals(access.countNodeRelationships(dsg, a, EdgeDirection.IN, null), 0L);
     }
 
     @Test

@@ -37,6 +37,8 @@ predicate.
   stable for the same arguments while the dataset is unchanged.  That order need not be the order in which the
   dataset streams its quads.  `offset` is 0-based, i.e. an offset of `0` starts from the first relationship, and
   negative values of `offset` or `limit` are rejected.  The caller closes the returned stream.
+- `countNodeRelationships` is the single node form of `countRelationships`.  By default it calls the list form, so an
+  implementation need not provide it.
 
 The contract tests are in the `graphql-jena-core` test JAR as `AbstractGraphAccessTests`.  A store with its own
 implementation can extend that class, supplying its own dataset, to show that it gives the same answers.
@@ -90,7 +92,7 @@ public class OutgoingCountFetcher implements DataFetcher<Long> {
             GraphAccess access = GraphAccess.get(dsg);
             if (access != null) {
                 // Counted by the store, without reading the relationships into Java
-                return access.countRelationships(dsg, List.of(node), EdgeDirection.OUT, null)[0];
+                return access.countNodeRelationships(dsg, node, EdgeDirection.OUT, null);
             }
             // No GraphAccess: stream and de-duplicate as before
             try (Stream<Quad> quads = dsg.stream(Node.ANY, node, Node.ANY, Node.ANY)) {

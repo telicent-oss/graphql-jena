@@ -98,6 +98,27 @@ public interface GraphAccess {
                               Collection<Node> predicates);
 
     /**
+     * Counts the relationships of a single node
+     * <p>
+     * A convenience for callers with one node, by default this asks
+     * {@link #countRelationships(DatasetGraph, List, EdgeDirection, Collection)} about a list of that one node, so an
+     * implementation need only provide that method.  It has its own name, rather than overloading, so that a call
+     * passing {@code null} is never ambiguous.
+     * </p>
+     *
+     * @param dsg        Dataset graph, in the caller's transaction
+     * @param node       Node to count relationships for
+     * @param direction  Direction of the relationships
+     * @param predicates Predicates to count relationships for, {@code null} or empty to count relationships with any
+     *                   predicate
+     * @return Count of the node's relationships
+     */
+    default long countNodeRelationships(DatasetGraph dsg, Node node, EdgeDirection direction,
+                                        Collection<Node> predicates) {
+        return countRelationships(dsg, List.of(node), direction, predicates)[0];
+    }
+
+    /**
      * Gets a page of the relationships of a node, as counted by
      * {@link #countRelationships(DatasetGraph, List, EdgeDirection, Collection)}
      * <p>
