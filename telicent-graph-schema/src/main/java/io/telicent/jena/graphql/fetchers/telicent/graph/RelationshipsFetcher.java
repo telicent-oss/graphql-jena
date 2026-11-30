@@ -65,10 +65,13 @@ public class RelationshipsFetcher
         if (predicates.isEmpty()) {
             return Optional.empty();
         }
-        // Deliberately not answered from a list another field of this request may have built, see class Javadoc
-        Stream<Quad> page = access.relationships(dsg, node.getNode(), this.direction, predicates.get(),
-                                                 getSkip(environment), getLimit(environment));
-        return Optional.of(map(environment, dsg, node, page));
+        // Deliberately not answered from a list another field of this request may have built, see class Javadoc.
+        // Mapping consumes the stream but does not close it, and an implementation's stream may hold resources of
+        // its store, so close it explicitly
+        try (Stream<Quad> page = access.relationships(dsg, node.getNode(), this.direction, predicates.get(),
+                                                      getSkip(environment), getLimit(environment))) {
+            return Optional.of(map(environment, dsg, node, page));
+        }
     }
 
     @Override

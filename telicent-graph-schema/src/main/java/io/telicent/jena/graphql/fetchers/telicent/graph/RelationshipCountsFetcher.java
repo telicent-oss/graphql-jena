@@ -73,7 +73,9 @@ public class RelationshipCountsFetcher extends AbstractRelationshipsFetcher<Inte
         }
         // Count as the relationships stream past, rather than building a list that would be held until the request
         // ends only to be counted
-        return Optional.of(Math.toIntExact(streamRelationships(dsg, node, filters).count()));
+        try (Stream<Quad> relationships = streamRelationships(dsg, node, filters)) {
+            return Optional.of(Math.toIntExact(relationships.count()));
+        }
     }
 
     @Override

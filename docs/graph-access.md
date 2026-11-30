@@ -36,7 +36,7 @@ predicate.
 - `relationships` returns each distinct triple once, as a `Quad` whose graph carries no meaning, in an order that is
   stable for the same arguments while the dataset is unchanged.  That order need not be the order in which the
   dataset streams its quads.  `offset` is 0-based, i.e. an offset of `0` starts from the first relationship, and
-  negative values of `offset` or `limit` are rejected.
+  negative values of `offset` or `limit` are rejected.  The caller closes the returned stream.
 
 The contract tests are in the `graphql-jena-core` test JAR as `AbstractGraphAccessTests`.  A store with its own
 implementation can extend that class, supplying its own dataset, to show that it gives the same answers.

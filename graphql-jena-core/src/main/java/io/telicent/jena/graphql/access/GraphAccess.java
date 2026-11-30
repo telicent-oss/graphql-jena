@@ -105,6 +105,10 @@ public interface GraphAccess {
      * an order that is stable for the same arguments while the dataset is unchanged, so consecutive pages neither
      * repeat nor miss relationships.  The order need not be the order in which the dataset streams its quads.
      * </p>
+     * <p>
+     * The returned stream may hold resources of the store, so the caller must close it, e.g. with
+     * try-with-resources, as consuming a stream does not close it.
+     * </p>
      *
      * @param dsg        Dataset graph, in the caller's transaction
      * @param node       Node
@@ -113,7 +117,7 @@ public interface GraphAccess {
      *                   predicate
      * @param offset     Number of relationships to skip, {@code 0} to start from the first relationship
      * @param limit      Maximum number of relationships to return
-     * @return Stream of relationships
+     * @return Stream of relationships, which the caller must close
      * @throws IllegalArgumentException Thrown if {@code offset} or {@code limit} is negative
      */
     Stream<Quad> relationships(DatasetGraph dsg, Node node, EdgeDirection direction, Collection<Node> predicates,

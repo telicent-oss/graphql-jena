@@ -58,7 +58,9 @@ public class DefaultGraphAccess implements GraphAccess {
         Objects.requireNonNull(nodes, "Nodes cannot be null");
         long[] counts = new long[nodes.size()];
         for (int i = 0; i < counts.length; i++) {
-            counts[i] = distinct(stream(dsg, nodes.get(i), direction, predicates)).count();
+            try (Stream<Triple> triples = distinct(stream(dsg, nodes.get(i), direction, predicates))) {
+                counts[i] = triples.count();
+            }
         }
         return counts;
     }

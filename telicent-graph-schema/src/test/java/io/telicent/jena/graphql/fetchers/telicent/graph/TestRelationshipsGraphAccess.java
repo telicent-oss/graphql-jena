@@ -512,6 +512,38 @@ public class TestRelationshipsGraphAccess extends AbstractFetcherTests {
         Assert.assertEquals(access.calls.get(), 1);
     }
 
+    /**
+     * A graph access whose page stream records whether it was closed
+     */
+    private static final class ClosingAccess extends DefaultGraphAccess {
+        private final AtomicInteger opened = new AtomicInteger();
+        private final AtomicInteger closed = new AtomicInteger();
+
+        @Override
+        public Stream<Quad> relationships(DatasetGraph dsg, Node node, EdgeDirection direction,
+                                          Collection<Node> predicates, long offset, long limit) {
+            this.opened.incrementAndGet();
+            return super.relationships(dsg, node, direction, predicates, offset, limit)
+                        .onClose(this.closed::incrementAndGet);
+        }
+    }
+
+    @Test
+    public void givenGraphAccess_whenFetchingAPage_thenItsStreamIsClosed() throws Exception {
+        // Given
+        ClosingAccess access = new ClosingAccess();
+        RecordingDataset dsg = datasetWith(access);
+
+        // When
+        List<Relationship> page = new RelationshipsFetcher(EdgeDirection.OUT).get(
+                pageEnvironment(new TelicentExecutionContext(dsg, ""), Map.of()));
+
+        // Then
+        Assert.assertEquals(page.size(), TelicentGraphSchema.DEFAULT_LIMIT);
+        Assert.assertEquals(access.opened.get(), 1);
+        Assert.assertEquals(access.closed.get(), 1);
+    }
+
     @Test
     public void givenFilters_whenTranslatingToGraphAccessPredicates_thenOnlyPredicateIncludesAreExpressible() {
         Node a = createURI("a");
