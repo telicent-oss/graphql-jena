@@ -357,6 +357,96 @@ public class TestRelationshipsGraphAccess extends AbstractFetcherTests {
         Assert.assertTrue(countAccess.countCalls.isEmpty());
     }
 
+    /**
+     * A dataset wrapper that hides some relationships from its callers, as a security labels filter does
+     */
+    private static final class HidingDataset extends DatasetGraphWrapper {
+        private HidingDataset(DatasetGraph dsg) {
+            super(dsg);
+        }
+
+        private static boolean visible(Quad quad) {
+            // Hide every relationship to or from a node whose name ends in 7
+            return !quad.getObject().getURI().endsWith("7") && !quad.getSubject().getURI().endsWith("7");
+        }
+
+        @Override
+        public Iterator<Quad> find(Node g, Node s, Node p, Node o) {
+            return stream(g, s, p, o).iterator();
+        }
+
+        @Override
+        public Stream<Quad> stream(Node g, Node s, Node p, Node o) {
+            return super.stream(g, s, p, o).filter(HidingDataset::visible);
+        }
+    }
+
+    /**
+     * A graph access that answers from its own store whatever dataset it is handed, i.e. one that would bypass a
+     * filtering wrapper if it were used through it, but which correctly says it supports only its own store
+     */
+    private static final class OwnStoreAccess extends DefaultGraphAccess {
+        private final DatasetGraph store;
+        private final AtomicInteger calls = new AtomicInteger();
+
+        private OwnStoreAccess(DatasetGraph store) {
+            this.store = store;
+        }
+
+        @Override
+        public boolean supports(DatasetGraph dsg) {
+            return dsg == this.store;
+        }
+
+        @Override
+        public long[] countRelationships(DatasetGraph dsg, List<Node> nodes, EdgeDirection direction,
+                                         Collection<Node> predicates) {
+            this.calls.incrementAndGet();
+            return super.countRelationships(this.store, nodes, direction, predicates);
+        }
+
+        @Override
+        public Stream<Quad> relationships(DatasetGraph dsg, Node node, EdgeDirection direction,
+                                          Collection<Node> predicates, long offset, long limit) {
+            this.calls.incrementAndGet();
+            return super.relationships(this.store, node, direction, predicates, offset, limit);
+        }
+    }
+
+    @Test
+    public void givenFilteringWrapperOverAStoreWithGraphAccess_whenCountingAndPaging_thenHiddenRelationshipsStayHidden()
+            throws Exception {
+        // Given
+        DatasetGraph store = datasetWith(null).getWrapped();
+        OwnStoreAccess access = new OwnStoreAccess(store);
+        store.getContext().set(GraphAccess.SYMBOL, access);
+        DatasetGraph filtered = new HidingDataset(store);
+        // The wrapper shares the store's context, so the store's graph access is visible through it
+        Assert.assertSame(filtered.getContext().get(GraphAccess.SYMBOL), access);
+        Map<String, Object> wholeList = Map.of(TelicentGraphSchema.ARGUMENT_LIMIT, 100);
+
+        for (EdgeDirection direction : EdgeDirection.values()) {
+            // When
+            Integer count = new RelationshipCountsFetcher(direction).get(
+                    countEnvironment(filtered, Map.of()));
+            List<Relationship> page = new RelationshipsFetcher(direction).get(
+                    pageEnvironment(new TelicentExecutionContext(filtered, ""), wholeList));
+
+            // Then
+            // 10 of the 100 relationships in each direction involve a node whose name ends in 7
+            Assert.assertEquals(count, 90);
+            Assert.assertEquals(page.size(), 90);
+            Assert.assertTrue(objects(page).stream().noneMatch(o -> o.endsWith("7") || o.contains("7 ")),
+                              "A hidden relationship was returned");
+        }
+        Assert.assertEquals(access.calls.get(), 0, "The store's graph access must not be used through the filter");
+
+        // And used directly on the store, for which it says it is supported, it is used and nothing is hidden
+        Assert.assertEquals(new RelationshipCountsFetcher(EdgeDirection.OUT).get(countEnvironment(store, Map.of())),
+                            100);
+        Assert.assertEquals(access.calls.get(), 1);
+    }
+
     @Test
     public void givenFilters_whenTranslatingToGraphAccessPredicates_thenOnlyPredicateIncludesAreExpressible() {
         Node a = createURI("a");

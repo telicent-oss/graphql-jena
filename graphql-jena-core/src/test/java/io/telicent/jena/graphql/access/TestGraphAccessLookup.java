@@ -62,6 +62,48 @@ public class TestGraphAccessLookup {
         Assert.assertSame(GraphAccess.get(wrapper), access);
     }
 
+    /**
+     * A graph access that supports only the one dataset it was created for, as a store reading its own storage would
+     */
+    private static final class OwnDatasetOnlyAccess extends DefaultGraphAccess {
+        private final DatasetGraph own;
+
+        private OwnDatasetOnlyAccess(DatasetGraph own) {
+            this.own = own;
+        }
+
+        @Override
+        public boolean supports(DatasetGraph dsg) {
+            return dsg == this.own;
+        }
+    }
+
+    @Test
+    public void givenAccessThatSupportsOnlyItsOwnDataset_whenLookingUpThroughAWrapper_thenNone() {
+        // Given
+        DatasetGraph dsg = DatasetGraphFactory.createTxnMem();
+        GraphAccess access = new OwnDatasetOnlyAccess(dsg);
+        dsg.getContext().set(GraphAccess.SYMBOL, access);
+        DatasetGraph wrapper = new DatasetGraphWrapper(dsg);
+
+        // When and Then
+        // The wrapper shares the dataset's context, so the access is there to be found, but it must not be used for a
+        // dataset it has not said it supports as that wrapper might be hiding quads from its callers
+        Assert.assertSame(wrapper.getContext().get(GraphAccess.SYMBOL), access);
+        Assert.assertNull(GraphAccess.get(wrapper));
+        Assert.assertSame(GraphAccess.get(dsg), access);
+    }
+
+    @Test
+    public void givenDefaultAccess_whenAskedWhetherItSupportsAnyDataset_thenItDoes() {
+        // Given
+        DatasetGraph dsg = DatasetGraphFactory.createTxnMem();
+
+        // When and Then
+        Assert.assertTrue(new DefaultGraphAccess().supports(dsg));
+        Assert.assertTrue(new DefaultGraphAccess().supports(new DatasetGraphWrapper(dsg)));
+    }
+
     @Test
     public void givenSymbolWithOtherValue_whenLookingUp_thenNone() {
         // Given

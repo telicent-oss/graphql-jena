@@ -40,6 +40,18 @@ public class DefaultGraphAccess implements GraphAccess {
 
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The default implementation supports every dataset, since it only ever reads through the dataset it is given
+     * and so sees exactly what that dataset lets its callers see.
+     * </p>
+     */
+    @Override
+    public boolean supports(DatasetGraph dsg) {
+        return true;
+    }
+
     @Override
     public long[] countRelationships(DatasetGraph dsg, List<Node> nodes, EdgeDirection direction,
                                      Collection<Node> predicates) {

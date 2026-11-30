@@ -21,8 +21,10 @@
   - Added the optional `GraphAccess` interface in `graphql-jena-core`, through which a store can count and page a
     node's relationships in its own engine.  A store that supports it places an implementation in the dataset's
     context under `GraphAccess.SYMBOL`; the Telicent Graph Schema's relationship count and relationship fetchers then
-    use it when a request's filters allow.  Datasets without one, including TDB2 and in-memory datasets, behave exactly
-    as before.  See [Graph Access](docs/graph-access.md). (TC-787)
+    use it when a request's filters allow.  An implementation is only used for a dataset it says it supports
+    (`GraphAccess.supports()`), so a wrapper that filters what callers may see, e.g. by security labels, is never
+    bypassed by the implementation of the store beneath it.  Datasets without one, including TDB2 and in-memory
+    datasets, behave exactly as before.  See [Graph Access](docs/graph-access.md). (TC-787)
 
 
 # 0.12.4

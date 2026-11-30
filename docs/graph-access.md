@@ -26,9 +26,12 @@ predicate.
 
 - Answers must equal those of `DefaultGraphAccess`, which streams quads from the dataset via
   `DatasetGraph.stream()` and de-duplicates them by triple.
-- Methods are called with the dataset the fetcher was given, inside the caller's transaction.  An implementation finds
-  its own store beneath any dataset wrappers and answers as that dataset would, so that any access control or graph
-  visibility the dataset applies to `stream()` applies to its answers too.
+- An implementation is only used for a dataset it says it supports.  `GraphAccess.get(dsg)` asks
+  `supports(dsg)` about the exact dataset the fetcher holds and returns `null` unless the answer is `true`, in which
+  case the fetcher streams quads through that dataset as it always has.  See [Access control](#access-control).
+- Methods are called with the dataset the fetcher was given, inside the caller's transaction, and must answer as that
+  dataset would, so that any access control or graph visibility the dataset applies to `stream()` applies to the
+  answers too.
 - `countRelationships` returns one count per node, in the order of `nodes`.
 - `relationships` returns each distinct triple once, as a `Quad` whose graph carries no meaning, in an order that is
   stable for the same arguments while the dataset is unchanged.  `offset` is 0-based, i.e. an offset of `0` starts
@@ -45,8 +48,30 @@ A store places its implementation in the dataset's context:
 dsg.getContext().set(GraphAccess.SYMBOL, new MyStoreGraphAccess());
 ```
 
-Because it is found through the context, it is still found when the dataset is wrapped, e.g. by Fuseki or by an
-access-control layer, provided the wrapper shares the dataset's context, as Jena's `DatasetGraphWrapper` does.
+and implements `supports(DatasetGraph)`, for which there is deliberately no default.
+
+## Access control
+
+Jena's dataset wrappers usually share the context of the dataset they wrap.  So when a store's dataset is wrapped,
+e.g. by a layer that hides the quads a user's security labels do not permit them to see, the store's `GraphAccess` is
+visible in the wrapper's context too.  A store that then answered from its own storage would return, or count,
+relationships the wrapper exists to hide.
+
+`supports(DatasetGraph)` is the safeguard, and the safe behaviour is the default:
+
+- `GraphAccess.get(dsg)` only returns an implementation that has said it supports that exact dataset object.
+  Otherwise it returns `null`, and the fetcher reads through the dataset, wrappers and all, exactly as it does when
+  there is no `GraphAccess`.
+- An implementation must return `true` only when its answers for that dataset honour everything the dataset applies
+  to `stream()`.  For a wrapper around its own dataset that means recognising every layer of wrapping, and either
+  knowing that the layer passes quads through unchanged or applying the same filtering itself.
+- An implementation must return `false` for any dataset or wrapper it does not recognise.  The simplest correct
+  implementation is `return dsg == myDataset;`.
+- `DefaultGraphAccess` supports every dataset, as it only ever reads through the dataset it is given.
+
+`TestRelationshipsGraphAccess` has a test with a filtering wrapper over a store whose `GraphAccess` reads the store
+directly: counts and pages through the wrapper exclude the hidden relationships, and the store's `GraphAccess` is not
+called.
 
 ## Using it from a Fetcher
 

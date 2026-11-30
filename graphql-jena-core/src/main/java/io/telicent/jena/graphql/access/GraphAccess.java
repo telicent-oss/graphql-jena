@@ -28,9 +28,17 @@ import java.util.stream.Stream;
  * than by streaming quads through Jena's {@link DatasetGraph} API
  * <p>
  * A store that can answer these questions in its own engine places an implementation in the dataset's
- * {@link Context} under {@link #SYMBOL}. Fetchers look it up with {@link #get(DatasetGraph)} and, when there is none,
- * fall back to streaming quads from the dataset exactly as they would without this interface. Since the lookup goes
- * through the dataset's context, it works even when the store is hidden beneath dataset wrappers.
+ * {@link Context} under {@link #SYMBOL}. Fetchers look it up with {@link #get(DatasetGraph)} and, when that returns
+ * {@code null}, fall back to streaming quads from the dataset exactly as they would without this interface.
+ * </p>
+ * <p>
+ * <strong>An implementation is only ever used for a dataset it has said it supports.</strong> Dataset wrappers
+ * usually share the context of the dataset they wrap, so a wrapper that filters what its callers may see, e.g. by
+ * security labels, exposes the implementation of the store beneath it. A store that then answered from its own
+ * storage would bypass that filtering. So {@link #get(DatasetGraph)} first asks the implementation whether it
+ * {@link #supports(DatasetGraph)} the exact dataset the caller holds, and returns {@code null} unless it does, in
+ * which case the caller streams quads through that dataset, wrappers and all, as it always has. An implementation
+ * must refuse any dataset, or any wrapper around its own dataset, that it does not recognise.
  * </p>
  * <p>
  * Every method takes the dataset the caller is working with, inside the caller's transaction, and must answer
@@ -49,6 +57,26 @@ public interface GraphAccess {
      * Context symbol under which a dataset's {@link GraphAccess} implementation, if any, is held
      */
     Symbol SYMBOL = Symbol.create("graphql:graphAccess");
+
+    /**
+     * Gets whether this implementation can answer for the given dataset exactly as the dataset itself would
+     * <p>
+     * This is the safeguard against bypassing access control. An implementation must return {@code true} only if,
+     * for this exact dataset object, its answers honour everything the dataset applies to
+     * {@link DatasetGraph#stream(Node, Node, Node, Node)}. In particular, where the dataset is a wrapper around the
+     * implementation's own dataset, the implementation must recognise every layer of wrapping and either know that
+     * the layer passes quads through unchanged or apply the same filtering itself. It must return {@code false} for
+     * any dataset or wrapper it does not recognise, since such a wrapper may hide quads from its callers.
+     * </p>
+     * <p>
+     * There is deliberately no default: every implementation has to decide this for itself.
+     * </p>
+     *
+     * @param dsg Dataset graph the caller is working with
+     * @return True if this implementation may be used for the dataset, false if the caller must use the
+     * {@link DatasetGraph} API directly
+     */
+    boolean supports(DatasetGraph dsg);
 
     /**
      * Counts the relationships of each of the given nodes
@@ -92,11 +120,16 @@ public interface GraphAccess {
                                long offset, long limit);
 
     /**
-     * Gets the {@link GraphAccess} implementation for a dataset, if one has been placed in its context
+     * Gets the {@link GraphAccess} implementation to use for a dataset, if one has been placed in its context and
+     * it {@link #supports(DatasetGraph)} this dataset
+     * <p>
+     * A context is commonly shared between a dataset and the wrappers around it, so finding an implementation in the
+     * context does not by itself mean it may be used for this dataset, see {@link #supports(DatasetGraph)}.
+     * </p>
      *
-     * @param dsg Dataset graph
-     * @return Graph access implementation, or {@code null} if the dataset has none and callers should use the
-     * {@link DatasetGraph} API directly
+     * @param dsg Dataset graph the caller is working with
+     * @return Graph access implementation, or {@code null} if the dataset has none, or has one that does not support
+     * this dataset, and callers should use the {@link DatasetGraph} API directly
      */
     static GraphAccess get(DatasetGraph dsg) {
         if (dsg == null) {
@@ -106,6 +139,6 @@ public interface GraphAccess {
         if (context == null) {
             return null;
         }
-        return context.get(SYMBOL) instanceof GraphAccess access ? access : null;
+        return context.get(SYMBOL) instanceof GraphAccess access && access.supports(dsg) ? access : null;
     }
 }
