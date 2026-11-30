@@ -122,5 +122,8 @@ and the request's filters, never on what else the request asked for, because a `
 differently from the dataset, and pages of the same relationships taken from two differently ordered sources could
 repeat or miss relationships.
 
+Counts are returned through the schema's `Int` fields, which are 32-bit.  A count that does not fit, i.e. more than
+2,147,483,647 relationships of one node, fails the field with an error rather than returning a wrong number.
+
 The module's tests run twice, once without a `GraphAccess` and once with a `DefaultGraphAccess` in every test dataset,
 to show that the fetchers give the same answers either way.
