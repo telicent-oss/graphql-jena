@@ -19,7 +19,7 @@ jobs:
     uses: telicent-oss/shared-workflows/.github/workflows/jira-sync.yml@main
     with:
       jira-url: https://telicent.atlassian.net
-      jira-project: CORE
+      jira-project: TC
       issue-mapping-file: .github/jira-mapping-rules.yml
       extra-sync-options: "--skip-existing --include-comments --extra-labels stream/smart-caches --jira-repository-field customfield_10036"
     secrets: inherit
