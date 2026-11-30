@@ -31,10 +31,15 @@ import java.util.stream.Stream;
 /**
  * A GraphQL {@link DataFetcher} that finds the incoming/outgoing relationships for a node
  * <p>
- * If the dataset provides a {@link GraphAccess}, the request's filters can be expressed as a
- * {@link GraphAccess#relationships(DatasetGraph, Node, EdgeDirection, Collection, long, long)} call, and the request
- * has not already built the full list of these relationships for another field, then only the requested page is
- * obtained from the {@link GraphAccess}, rather than building the full list and paging that.
+ * If the dataset provides a {@link GraphAccess}, and the request's filters can be expressed as a
+ * {@link GraphAccess#relationships(DatasetGraph, Node, EdgeDirection, Collection, long, long)} call, then only the
+ * requested page is obtained from the {@link GraphAccess}, rather than building the full list and paging that.
+ * </p>
+ * <p>
+ * Where a page comes from depends only on the dataset and the request's filters, never on what else the request
+ * asked for.  A {@link GraphAccess} need not return relationships in the order the dataset streams them, so if a
+ * page were taken from a list that another field of the request happened to have built, consecutive pages of the
+ * same relationships could come from differently ordered sources and so repeat or miss relationships.
  * </p>
  */
 public class RelationshipsFetcher
@@ -53,13 +58,14 @@ public class RelationshipsFetcher
     protected Optional<List<Relationship>> fetchDirectly(DataFetchingEnvironment environment, DatasetGraph dsg,
                                                          TelicentGraphNode node, List<Filter> filters) {
         GraphAccess access = GraphAccess.get(dsg);
-        if (access == null || isSelected(environment, node)) {
+        if (access == null) {
             return Optional.empty();
         }
         Optional<Collection<Node>> predicates = graphAccessPredicates(filters);
         if (predicates.isEmpty()) {
             return Optional.empty();
         }
+        // Deliberately not answered from a list another field of this request may have built, see class Javadoc
         Stream<Quad> page = access.relationships(dsg, node.getNode(), this.direction, predicates.get(),
                                                  getSkip(environment), getLimit(environment));
         return Optional.of(map(environment, dsg, node, page));

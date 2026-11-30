@@ -331,30 +331,95 @@ public class TestRelationshipsGraphAccess extends AbstractFetcherTests {
         }
     }
 
-    @Test
-    public void givenListAlreadyBuiltForTheRequest_whenFetchingAPageOrCount_thenTheListIsUsed() throws Exception {
-        // Given
-        RecordingPageAccess pageAccess = new RecordingPageAccess();
-        FixedCountAccess countAccess = new FixedCountAccess();
-        RecordingDataset dsg = datasetWith(pageAccess);
-        TelicentExecutionContext context = new TelicentExecutionContext(dsg, "");
-        // Facets need the whole list, so build it for this request first
+    private static void buildListForRequest(TelicentExecutionContext context) throws Exception {
+        // Facets need the whole list, so asking for them builds it for the request
         new RelationshipPredicateFacetsFetcher(EdgeDirection.OUT).get(
                 prepareFetchingEnvironment(context, new FacetInfoPlaceholder(
                         new TelicentGraphNode(SUBJECT, null), null, null), Map.of()));
+    }
+
+    @Test
+    public void givenListAlreadyBuiltForTheRequest_whenCounting_thenTheListIsCounted() throws Exception {
+        // Given
+        FixedCountAccess countAccess = new FixedCountAccess();
+        RecordingDataset dsg = datasetWith(countAccess);
+        TelicentExecutionContext context = new TelicentExecutionContext(dsg, "");
+        buildListForRequest(context);
 
         // When
-        List<Relationship> page = new RelationshipsFetcher(EdgeDirection.OUT).get(pageEnvironment(context, Map.of()));
-        dsg.getContext().set(GraphAccess.SYMBOL, countAccess);
         Integer count = new RelationshipCountsFetcher(EdgeDirection.OUT).get(
                 prepareFetchingEnvironment(context, new NodePlaceholder(new TelicentGraphNode(SUBJECT, null)),
                                            Map.of()));
 
         // Then
-        Assert.assertEquals(page.size(), TelicentGraphSchema.DEFAULT_LIMIT);
-        Assert.assertTrue(pageAccess.pageCalls.isEmpty());
         Assert.assertEquals(count, 100);
         Assert.assertTrue(countAccess.countCalls.isEmpty());
+    }
+
+    @Test
+    public void givenListAlreadyBuiltForTheRequest_whenFetchingAPage_thenThePageStillComesFromGraphAccess()
+            throws Exception {
+        // Given
+        RecordingPageAccess pageAccess = new RecordingPageAccess();
+        RecordingDataset dsg = datasetWith(pageAccess);
+        TelicentExecutionContext context = new TelicentExecutionContext(dsg, "");
+        buildListForRequest(context);
+
+        // When
+        List<Relationship> page = new RelationshipsFetcher(EdgeDirection.OUT).get(pageEnvironment(context, Map.of()));
+
+        // Then
+        Assert.assertEquals(page.size(), TelicentGraphSchema.DEFAULT_LIMIT);
+        Assert.assertEquals(pageAccess.pageCalls.size(), 1);
+    }
+
+    /**
+     * A graph access that returns relationships in the reverse of the order the dataset streams them, as a store
+     * with its own indexes is free to do
+     */
+    private static final class ReverseOrderAccess extends DefaultGraphAccess {
+        @Override
+        public Stream<Quad> relationships(DatasetGraph dsg, Node node, EdgeDirection direction,
+                                          Collection<Node> predicates, long offset, long limit) {
+            List<Quad> all;
+            try (Stream<Quad> quads = super.relationships(dsg, node, direction, predicates, 0, Long.MAX_VALUE)) {
+                all = new ArrayList<>(quads.toList());
+            }
+            Collections.reverse(all);
+            return all.stream().skip(offset).limit(limit);
+        }
+    }
+
+    @Test
+    public void givenGraphAccessWithItsOwnOrder_whenPagingWithAndWithoutOtherFields_thenNoRelationshipIsRepeatedOrMissed()
+            throws Exception {
+        // Given
+        RecordingDataset dsg = datasetWith(new ReverseOrderAccess());
+        List<String> everything = objects(new RelationshipsFetcher(EdgeDirection.OUT).get(
+                pageEnvironment(new TelicentExecutionContext(datasetWith(null), ""),
+                                Map.of(TelicentGraphSchema.ARGUMENT_LIMIT, 100))));
+        Assert.assertEquals(everything.size(), 100);
+
+        // When
+        // Pages are fetched by separate requests, and every other one also asks for facets, which builds the full
+        // list of the same relationships in the dataset's own order
+        List<String> paged = new ArrayList<>();
+        for (int page = 0; page < 10; page++) {
+            TelicentExecutionContext context = new TelicentExecutionContext(dsg, "");
+            if (page % 2 == 1) {
+                buildListForRequest(context);
+            }
+            paged.addAll(objects(new RelationshipsFetcher(EdgeDirection.OUT).get(pageEnvironment(context, Map.of(
+                    TelicentGraphSchema.ARGUMENT_OFFSET, page * 10 + 1, TelicentGraphSchema.ARGUMENT_LIMIT, 10)))));
+        }
+
+        // Then
+        Assert.assertEquals(paged.size(), 100);
+        Assert.assertEquals(new HashSet<>(paged).size(), 100, "A relationship was repeated across pages");
+        Assert.assertEquals(new HashSet<>(paged), new HashSet<>(everything));
+        List<String> reversed = new ArrayList<>(everything);
+        Collections.reverse(reversed);
+        Assert.assertEquals(paged, reversed, "Every page should have come from the graph access, in its order");
     }
 
     /**

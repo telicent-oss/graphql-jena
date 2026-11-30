@@ -34,8 +34,9 @@ predicate.
   answers too.
 - `countRelationships` returns one count per node, in the order of `nodes`.
 - `relationships` returns each distinct triple once, as a `Quad` whose graph carries no meaning, in an order that is
-  stable for the same arguments while the dataset is unchanged.  `offset` is 0-based, i.e. an offset of `0` starts
-  from the first relationship, and negative values of `offset` or `limit` are rejected.
+  stable for the same arguments while the dataset is unchanged.  That order need not be the order in which the
+  dataset streams its quads.  `offset` is 0-based, i.e. an offset of `0` starts from the first relationship, and
+  negative values of `offset` or `limit` are rejected.
 
 The contract tests are in the `graphql-jena-core` test JAR as `AbstractGraphAccessTests`.  A store with its own
 implementation can extend that class, supplying its own dataset, to show that it gives the same answers.
@@ -110,8 +111,13 @@ public class OutgoingCountFetcher implements DataFetcher<Long> {
 
 Both do so only when the request's filters can be expressed as a `GraphAccess` call, i.e. there is no filter or only
 predicate `INCLUDE` filters, which become the `predicates` argument.  Requests with type filters, node filters or
-predicate `EXCLUDE` filters are served as before.  When another field of the same request, such as the relationship
-facets, has already built the full list of the same relationships, that list is used instead.
+predicate `EXCLUDE` filters are served as before.
+
+When another field of the same request, such as the relationship facets, has already built the full list of the same
+relationships, the count is taken from that list.  A page is not: where a page comes from depends only on the dataset
+and the request's filters, never on what else the request asked for, because a `GraphAccess` may order relationships
+differently from the dataset, and pages of the same relationships taken from two differently ordered sources could
+repeat or miss relationships.
 
 The module's tests run twice, once without a `GraphAccess` and once with a `DefaultGraphAccess` in every test dataset,
 to show that the fetchers give the same answers either way.

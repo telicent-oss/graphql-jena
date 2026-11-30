@@ -103,7 +103,7 @@ public interface GraphAccess {
      * <p>
      * Each distinct triple is returned once, as a quad whose graph carries no meaning. Relationships are returned in
      * an order that is stable for the same arguments while the dataset is unchanged, so consecutive pages neither
-     * repeat nor miss relationships.
+     * repeat nor miss relationships.  The order need not be the order in which the dataset streams its quads.
      * </p>
      *
      * @param dsg        Dataset graph, in the caller's transaction
