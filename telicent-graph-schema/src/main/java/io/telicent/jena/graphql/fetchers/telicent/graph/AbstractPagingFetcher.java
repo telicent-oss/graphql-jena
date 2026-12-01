@@ -95,6 +95,7 @@ public abstract class AbstractPagingFetcher<TSource, TInput, TOutput> implements
      * @param loaders     The request's loaders
      * @return Future output, or {@code null} if this request is fetched by {@link #get(DataFetchingEnvironment)}
      */
+    @SuppressWarnings("java:S2259")
     public final CompletableFuture<TOutput> fetchBatched(DataFetchingEnvironment environment,
                                                          GraphAccessLoaders loaders) {
         TelicentExecutionContext context = environment.getLocalContext();

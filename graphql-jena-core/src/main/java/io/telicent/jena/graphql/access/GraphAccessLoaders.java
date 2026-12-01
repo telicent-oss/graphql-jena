@@ -186,6 +186,6 @@ public class GraphAccessLoaders extends DataLoaderRegistry {
         // The registry may hold an instrumented copy of what it is given: load through the one it holds, or the load
         // is never dispatched
         this.register(name, DataLoaderFactory.newDataLoader(batch.get()));
-        return this.getDataLoader(name);
+        return Objects.requireNonNull(this.getDataLoader(name), "Loader was not registered");
     }
 }
