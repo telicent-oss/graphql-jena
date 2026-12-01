@@ -13,6 +13,9 @@
 package io.telicent.jena.graphql.fetchers.telicent.graph;
 
 import graphql.schema.DataFetchingEnvironment;
+import io.telicent.jena.graphql.access.EndKind;
+import io.telicent.jena.graphql.access.Path;
+import io.telicent.jena.graphql.access.Step;
 import io.telicent.jena.graphql.schemas.telicent.graph.models.TelicentGraphNode;
 import io.telicent.jena.graphql.schemas.telicent.graph.models.inputs.Filter;
 import org.apache.jena.graph.Node;
@@ -32,6 +35,11 @@ import java.util.stream.Stream;
 public abstract class AbstractInstancesFetcher<TOutput>
         extends AbstractPagingFetcher<TelicentGraphNode, Node, TOutput> {
     private static final Node RDF_TYPE = RDF.type.asNode();
+
+    /**
+     * A class's instances as a path: {@code rdf:type} back from the class, to URIs and blank nodes
+     */
+    static final Path INSTANCES = Path.of(Step.in(RDF_TYPE).to(EndKind.NODE));
 
     /**
      * Creates a new instance fetcher with default paging settings.
