@@ -14,10 +14,12 @@ package io.telicent.jena.graphql.access;
 
 import graphql.ExecutionResult;
 import graphql.schema.DataFetchingEnvironment;
+import graphql.schema.DataFetchingEnvironmentImpl;
 import graphql.schema.idl.RuntimeWiring;
 import graphql.schema.idl.SchemaParser;
 import graphql.schema.idl.TypeDefinitionRegistry;
 import io.telicent.jena.graphql.execution.AbstractDatasetExecutor;
+import io.telicent.jena.graphql.schemas.models.EdgeDirection;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.sparql.core.DatasetGraph;
@@ -119,7 +121,8 @@ public class TestGraphAccessLoaders {
     }
 
     @Test(timeOut = 20_000)
-    public void givenAGraphAccess_whenFetchingAFieldOfManyNodes_thenEachLevelIsOneCallWithEveryNode() throws IOException {
+    public void givenAGraphAccess_whenFetchingAFieldOfManyNodes_thenEachLevelIsOneCallWithEveryNode() throws
+            IOException {
         // Given
         Recording access = new Recording();
         LinksExecutor executor = new LinksExecutor(ring(30, access));
@@ -169,6 +172,62 @@ public class TestGraphAccessLoaders {
         // reach past it to an access that has not said it supports it
         Assert.assertSame(wrapper.getContext().get(GraphAccess.SYMBOL), ownDatasetOnly);
         Assert.assertNull(GraphAccessLoaders.forDataset(wrapper));
+    }
+
+    @Test
+    public void givenLoaders_whenCountingForManyNodes_thenEachCountIsAsGraphAccessGivesIt() {
+        // Given
+        DatasetGraph dsg = ring(3, new DefaultGraphAccess());
+        GraphAccessLoaders loaders = GraphAccessLoaders.forDataset(dsg);
+        Assert.assertSame(loaders.getDatasetGraph(), dsg);
+
+        // When
+        List<CompletableFuture<Long>> ends = new ArrayList<>();
+        List<CompletableFuture<Long>> out = new ArrayList<>();
+        List<CompletableFuture<Long>> in = new ArrayList<>();
+        Txn.executeRead(dsg, () -> {
+            for (int i = 0; i < 3; i++) {
+                ends.add(loaders.countFollow(LINKS, node(i)));
+                out.add(loaders.countRelationships(EdgeDirection.OUT, List.of(LINK, LINK), node(i)));
+                in.add(loaders.countRelationships(EdgeDirection.IN, null, node(i)));
+            }
+            loaders.dispatchAll();
+        });
+
+        // Then
+        for (int i = 0; i < 3; i++) {
+            Assert.assertEquals(ends.get(i).join(), Long.valueOf(1));
+            Assert.assertEquals(out.get(i).join(), Long.valueOf(1));
+            Assert.assertEquals(in.get(i).join(), Long.valueOf(1));
+        }
+    }
+
+    @Test(expectedExceptions = IllegalArgumentException.class,
+          expectedExceptionsMessageRegExp = ".*per branch.*")
+    public void givenAPathWithBranches_whenCountingThroughLoaders_thenIllegalArgument() {
+        // Given
+        GraphAccessLoaders loaders = GraphAccessLoaders.forDataset(ring(3, new DefaultGraphAccess()));
+        Path branched = Path.of(Step.out(LINK)).branches(List.of(Step.out(LINK)), List.of(Step.in(LINK)));
+
+        // When and Then
+        loaders.countFollow(branched, node(0));
+    }
+
+    @Test
+    public void givenARequestWithoutLoaders_whenAskingForThem_thenNone() {
+        // Given
+        GraphAccessLoaders loaders = GraphAccessLoaders.forDataset(ring(3, new DefaultGraphAccess()));
+        DataFetchingEnvironment without = DataFetchingEnvironmentImpl.newDataFetchingEnvironment().build();
+        DataFetchingEnvironment other =
+                DataFetchingEnvironmentImpl.newDataFetchingEnvironment().dataLoaderRegistry(new DataLoaderRegistry())
+                                           .build();
+        DataFetchingEnvironment with =
+                DataFetchingEnvironmentImpl.newDataFetchingEnvironment().dataLoaderRegistry(loaders).build();
+
+        // When and Then
+        Assert.assertNull(GraphAccessLoaders.of(without));
+        Assert.assertNull(GraphAccessLoaders.of(other));
+        Assert.assertSame(GraphAccessLoaders.of(with), loaders);
     }
 
     @Test
