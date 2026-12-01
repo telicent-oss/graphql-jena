@@ -22,6 +22,7 @@ import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.sparql.core.DatasetGraphFactory;
+import org.apache.jena.sparql.core.DatasetGraphWrapper;
 import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.system.Txn;
 import org.dataloader.DataLoaderRegistry;
@@ -143,6 +144,31 @@ public class TestGraphAccessLoaders {
     public void givenNoGraphAccess_whenCreatingLoaders_thenNone() {
         Assert.assertNull(GraphAccessLoaders.forDataset(ring(3, null)));
         Assert.assertNotNull(GraphAccessLoaders.forDataset(ring(3, new DefaultGraphAccess())));
+    }
+
+    @Test
+    public void givenAGraphAccessThatDoesNotSupportAWrapper_whenCreatingLoadersForTheWrapper_thenNone() {
+        // Given
+        GraphAccess ownDatasetOnly = new DefaultGraphAccess() {
+            private DatasetGraph own;
+
+            @Override
+            public boolean supports(DatasetGraph dsg) {
+                if (this.own == null) {
+                    this.own = dsg;
+                }
+                return dsg == this.own;
+            }
+        };
+        DatasetGraph dsg = ring(3, ownDatasetOnly);
+        Assert.assertNotNull(GraphAccessLoaders.forDataset(dsg));
+        DatasetGraph wrapper = new DatasetGraphWrapper(dsg);
+
+        // When and Then
+        // The wrapper shares the dataset's context but might be hiding quads from its callers, so batching must not
+        // reach past it to an access that has not said it supports it
+        Assert.assertSame(wrapper.getContext().get(GraphAccess.SYMBOL), ownDatasetOnly);
+        Assert.assertNull(GraphAccessLoaders.forDataset(wrapper));
     }
 
     @Test

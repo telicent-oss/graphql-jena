@@ -224,12 +224,14 @@ public class DefaultGraphAccess implements GraphAccess {
         Set<Link> links = new LinkedHashSet<>();
         List<Node> predicates = step.predicates().isEmpty() ? List.of(Node.ANY) : step.predicates();
         for (Node predicate : predicates) {
-            stream(dsg, node, predicate, step.direction()).forEach(q -> {
-                Node end = step.direction() == EdgeDirection.OUT ? q.getObject() : q.getSubject();
-                if (kindOk(step.kind(), end)) {
-                    links.add(new Link(q.getPredicate(), end));
-                }
-            });
+            try (Stream<Quad> quads = stream(dsg, node, predicate, step.direction())) {
+                quads.forEach(q -> {
+                    Node end = step.direction() == EdgeDirection.OUT ? q.getObject() : q.getSubject();
+                    if (kindOk(step.kind(), end)) {
+                        links.add(new Link(q.getPredicate(), end));
+                    }
+                });
+            }
         }
         return links;
     }
