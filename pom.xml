@@ -120,7 +120,7 @@
         <!-- CVE-2025-48976 -->
         <dependency.commons-fileupload>2.0.0-M5</dependency.commons-fileupload>
         <!-- CVE-2026-1605 -->
-        <dependency.jetty>12.1.15</dependency.jetty>
+        <dependency.jetty>12.1.16</dependency.jetty>
         <!-- CVE-2026-108106, CVE-2026-93451 -->
         <dependency.snappy>1.1.10.12</dependency.snappy>
 
