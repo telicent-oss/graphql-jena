@@ -26,6 +26,7 @@ import io.telicent.jena.graphql.schemas.CoreSchema;
 import io.telicent.jena.graphql.server.model.GraphQLRequest;
 import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.system.Txn;
+import org.dataloader.DataLoaderRegistry;
 
 import java.io.IOException;
 import java.util.Collections;
@@ -183,12 +184,16 @@ public abstract class AbstractDatasetExecutor implements GraphQLExecutor, GraphQ
     public final ExecutionResult execute(DatasetGraph dsg, String query, String operationName,
                                          Map<String, Object> variables, Map<String, Object> extensions) {
         Objects.requireNonNull(dsg, "DatasetGraph to execute over cannot be null");
-        ExecutionInput input = ExecutionInput.newExecutionInput(query)
-                                             .localContext(createLocalContext(dsg, extensions))
-                                             .operationName(operationName)
-                                             .variables(variables)
-                                             .extensions(extensions)
-                                             .build();
+        ExecutionInput.Builder builder = ExecutionInput.newExecutionInput(query)
+                                                       .localContext(createLocalContext(dsg, extensions))
+                                                       .operationName(operationName)
+                                                       .variables(variables)
+                                                       .extensions(extensions);
+        DataLoaderRegistry registry = createDataLoaderRegistry(dsg);
+        if (registry != null) {
+            builder.dataLoaderRegistry(registry);
+        }
+        ExecutionInput input = builder.build();
 
         // Ensure we execute the GraphQL query inside a read transaction on the Dataset.  This gives proper transaction
         // isolation for the entire query which could include many requests against the dataset
@@ -208,6 +213,21 @@ public abstract class AbstractDatasetExecutor implements GraphQLExecutor, GraphQ
      */
     protected Object createLocalContext(DatasetGraph dsg, Map<String, Object> extensions) {
         return dsg;
+    }
+
+    /**
+     * Creates the {@link DataLoaderRegistry} for one request, or {@code null} for none
+     * <p>
+     * A registry lets fetchers batch the same field across many nodes into one call to the dataset. Its batch
+     * functions must complete their futures before returning, so that they run on the calling thread, inside the read
+     * transaction that {@code execute()} opens. By default there is none and every fetcher runs as it always has.
+     * </p>
+     *
+     * @param dsg The Dataset Graph the query will operate over
+     * @return Data loader registry, or {@code null} for none
+     */
+    protected DataLoaderRegistry createDataLoaderRegistry(DatasetGraph dsg) {
+        return null;
     }
 
 
