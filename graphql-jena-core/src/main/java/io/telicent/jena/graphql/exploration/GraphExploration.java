@@ -310,7 +310,7 @@ public final class GraphExploration {
             if (!exists(start)) {
                 return result(target == null ? Status.COMPLETE : Status.NOT_FOUND, List.of(), List.of());
             }
-            this.parents.put(start, null);
+            this.parents.put(start, new Parent(null, null));
             this.queue.add(new Visit(start, 0));
             if (start.equals(target)) {
                 return path(target);
@@ -382,12 +382,12 @@ public final class GraphExploration {
                 while (available() && it.hasNext()) {
                     if (this.examined == this.options.maxExaminedEdges()) {
                         this.limit = "MAX_EXAMINED_EDGES";
-                        break;
+                        return null;
                     }
                     Quad quad = it.next();
                     this.examined++;
                     if (!available()) {
-                        break;
+                        return null;
                     }
                     Node next = direction == Direction.OUT ? quad.getObject() : quad.getSubject();
                     if (!(next.isURI() || next.isBlank())) {
@@ -405,7 +405,7 @@ public final class GraphExploration {
         }
 
         private Result discover(Visit visit, Quad quad, Direction direction, Node next, Node target) {
-            boolean discovered = !this.parents.containsKey(next);
+            boolean discovered = this.parents.get(next) == null;
             if (discovered && this.parents.size() == this.options.maxNodes()) {
                 this.limit = "MAX_NODES";
                 return null;
@@ -415,13 +415,13 @@ public final class GraphExploration {
                 return null;
             }
             Edge edge = new Edge(quad, direction);
-            this.edges.putIfAbsent(quad, edge);
-            if (discovered) {
-                this.parents.put(next, new Parent(visit.node(), edge));
-                this.queue.add(new Visit(next, visit.depth() + 1));
-                if (next.equals(target)) {
-                    return path(target);
-                }
+            this.edges.computeIfAbsent(quad, key -> edge);
+            this.parents.computeIfAbsent(next, key -> {
+                this.queue.add(new Visit(key, visit.depth() + 1));
+                return new Parent(visit.node(), edge);
+            });
+            if (discovered && next.equals(target)) {
+                return path(target);
             }
             return null;
         }
@@ -429,10 +429,11 @@ public final class GraphExploration {
         private Result path(Node target) {
             LinkedList<Node> nodes = new LinkedList<>();
             LinkedList<Edge> path = new LinkedList<>();
-            for (Node node = target; node != null;) {
+            Node node = target;
+            while (node != null) {
                 nodes.addFirst(node);
                 Parent parent = this.parents.get(node);
-                if (parent == null) {
+                if (parent == null || parent.node() == null) {
                     break;
                 }
                 path.addFirst(parent.edge());
@@ -481,34 +482,40 @@ public final class GraphExploration {
          * leading towards it. Returns the start's distance, or null if the start cannot reach the target in bounds.
          */
         private Integer reverseSearch(Node start, Node target, boolean shortestOnly) {
-            Deque<Visit> queue = new ArrayDeque<>();
+            Deque<Visit> reverseQueue = new ArrayDeque<>();
             this.toTarget.put(target, 0);
-            queue.add(new Visit(target, 0));
-            Integer startDistance = null;
-            while (!queue.isEmpty() && available()) {
-                Visit visit = queue.remove();
-                // Paths never pass back through the start; with shortestOnly, nothing further than it is needed
-                if (visit.depth() == this.options.hops() || visit.node().equals(start)
-                    || (shortestOnly && startDistance != null && visit.depth() >= startDistance)) {
-                    continue;
-                }
-                for (Direction direction : directions()) {
-                    for (Node predicate : predicateFilters()) {
-                        if (!reverseExpand(visit, direction, predicate, target, queue)) {
-                            return null;
-                        }
-                    }
-                }
-                if (startDistance == null) {
-                    startDistance = this.toTarget.get(start);
+            reverseQueue.add(new Visit(target, 0));
+            while (!reverseQueue.isEmpty() && available()) {
+                Visit visit = reverseQueue.remove();
+                if (shouldReverseExpand(visit, start, shortestOnly)
+                    && !reverseExpandVisit(visit, target, reverseQueue)) {
+                    return null;
                 }
             }
             return this.limit == null ? this.toTarget.get(start) : null;
         }
 
+        private boolean shouldReverseExpand(Visit visit, Node start, boolean shortestOnly) {
+            // Paths never pass back through the start; shortest-only searches stop at its distance.
+            Integer startDistance = this.toTarget.get(start);
+            return visit.depth() < this.options.hops() && !visit.node().equals(start)
+                   && (!shortestOnly || startDistance == null || visit.depth() < startDistance);
+        }
+
+        private boolean reverseExpandVisit(Visit visit, Node target, Deque<Visit> reverseQueue) {
+            for (Direction direction : directions()) {
+                for (Node predicate : predicateFilters()) {
+                    if (!reverseExpand(visit, direction, predicate, target, reverseQueue)) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
         /** Finds statements that a step in the given direction would follow into the visited node. */
         private boolean reverseExpand(Visit visit, Direction direction, Node predicate, Node target,
-                                      Deque<Visit> queue) {
+                                      Deque<Visit> reverseQueue) {
             Node node = visit.node();
             // Following OUT into node uses (x p node); following IN into node uses (node p x)
             Iterator<Quad> it = this.dataset.find(graph(), direction == Direction.IN ? node : Node.ANY, predicate,
@@ -525,25 +532,33 @@ public final class GraphExploration {
                     if (!(previous.isURI() || previous.isBlank()) || previous.equals(node) || previous.equals(target)) {
                         continue;
                     }
-                    if (!this.toTarget.containsKey(previous)) {
-                        if (this.toTarget.size() == this.options.maxNodes()) {
-                            this.limit = "MAX_NODES";
-                            return false;
-                        }
-                        this.toTarget.put(previous, visit.depth() + 1);
-                        queue.add(new Visit(previous, visit.depth() + 1));
-                    }
-                    if (this.retained == this.options.maxEdges()) {
-                        this.limit = "MAX_EDGES";
+                    if (!retainReverseEdge(visit, previous, quad, direction, reverseQueue)) {
                         return false;
                     }
-                    this.retained++;
-                    this.forward.computeIfAbsent(previous, k -> new ArrayList<>()).add(new Edge(quad, direction));
                 }
             } finally {
                 Iter.close(it);
             }
             return available();
+        }
+
+        private boolean retainReverseEdge(Visit visit, Node previous, Quad quad, Direction direction,
+                                          Deque<Visit> reverseQueue) {
+            if (!this.toTarget.containsKey(previous)) {
+                if (this.toTarget.size() == this.options.maxNodes()) {
+                    this.limit = "MAX_NODES";
+                    return false;
+                }
+                this.toTarget.put(previous, visit.depth() + 1);
+                reverseQueue.add(new Visit(previous, visit.depth() + 1));
+            }
+            if (this.retained == this.options.maxEdges()) {
+                this.limit = "MAX_EDGES";
+                return false;
+            }
+            this.retained++;
+            this.forward.computeIfAbsent(previous, key -> new ArrayList<>()).add(new Edge(quad, direction));
+            return true;
         }
 
         /** Depth-first enumeration of simple paths of exactly the remaining length, pruned by target distance. */

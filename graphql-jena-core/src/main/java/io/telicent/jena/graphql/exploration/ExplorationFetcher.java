@@ -95,8 +95,12 @@ public final class ExplorationFetcher implements DataFetcher<Map<String, Object>
         output.put("subject", term(edge.quad().getSubject()));
         output.put("predicate", edge.quad().getPredicate().getURI());
         output.put("object", term(edge.quad().getObject()));
-        output.put("graph", edge.quad().isDefaultGraph() ? null : (edge.quad().getGraph().isURI() ? edge.quad().getGraph().getURI() :
-                       "_:" + edge.quad().getGraph().getBlankNodeLabel()));
+        String graph = null;
+        if (!edge.quad().isDefaultGraph()) {
+            Node graphNode = edge.quad().getGraph();
+            graph = graphNode.isURI() ? graphNode.getURI() : "_:" + graphNode.getBlankNodeLabel();
+        }
+        output.put("graph", graph);
         output.put("direction", edge.direction().name());
         return output;
     }

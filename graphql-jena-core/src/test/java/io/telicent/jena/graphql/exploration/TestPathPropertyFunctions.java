@@ -72,8 +72,8 @@ public class TestPathPropertyFunctions {
         return rows;
     }
 
-    private static List<Node> column(List<Binding> rows, String var) {
-        return rows.stream().map(b -> b.get(var)).toList();
+    private static List<Node> column(List<Binding> rows, String variable) {
+        return rows.stream().map(b -> b.get(variable)).toList();
     }
 
     private static Node integer(int i) {

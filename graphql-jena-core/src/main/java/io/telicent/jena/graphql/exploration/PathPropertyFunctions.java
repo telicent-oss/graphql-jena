@@ -172,13 +172,11 @@ public final class PathPropertyFunctions {
                                          GraphExploration.Direction direction) {
             List<Node> predicates = new ArrayList<>();
             Node graph = null;
-            for (int i = predicatesFrom; i < args.size(); i++) {
-                Node arg = args.get(i);
+            Iterator<Node> filters = args.subList(Math.min(predicatesFrom, args.size()), args.size()).iterator();
+            while (filters.hasNext()) {
+                Node arg = filters.next();
                 if (arg.equals(NodeFactory.createURI(NS + "graph"))) {
-                    if (graph != null || ++i >= args.size() || !args.get(i).isURI()) {
-                        throw error("path:graph must be followed by one named graph IRI and occur only once");
-                    }
-                    graph = args.get(i);
+                    graph = graphFilter(filters, graph);
                 } else {
                     predicates.add(arg);
                 }
@@ -189,6 +187,17 @@ public final class PathPropertyFunctions {
             } catch (IllegalArgumentException e) {
                 throw error(e.getMessage());
             }
+        }
+
+        private Node graphFilter(Iterator<Node> filters, Node graph) {
+            if (graph != null || !filters.hasNext()) {
+                throw error("path:graph must be followed by one named graph IRI and occur only once");
+            }
+            Node value = filters.next();
+            if (!value.isURI()) {
+                throw error("path:graph must be followed by one named graph IRI and occur only once");
+            }
+            return value;
         }
 
         void checkStatus(List<Node> outputs, int dataColumns, GraphExploration.Status status, String reason) {
@@ -218,13 +227,13 @@ public final class PathPropertyFunctions {
                 Node target = outputs.get(i);
                 Node value = values[i];
                 if (target.isVariable()) {
-                    Var var = Var.alloc(target);
-                    if (builder.contains(var)) {
-                        if (!Objects.equals(builder.get(var), value)) {
+                    Var variable = Var.alloc(target);
+                    if (builder.contains(variable)) {
+                        if (!Objects.equals(builder.get(variable), value)) {
                             return null;
                         }
                     } else if (value != null) {
-                        builder.add(var, value);
+                        builder.add(variable, value);
                     }
                 } else if (!target.equals(value)) {
                     return null;
@@ -243,16 +252,8 @@ public final class PathPropertyFunctions {
         }
     }
 
-    private static Node intNode(int value) {
-        return NodeValue.makeInteger(value).asNode();
-    }
-
     private static Node graph(GraphExploration.Edge edge) {
         return edge == null || edge.quad().isDefaultGraph() ? null : edge.quad().getGraph();
-    }
-
-    private static Node predicate(GraphExploration.Edge edge) {
-        return edge == null ? null : edge.quad().getPredicate();
     }
 
     private static Node directionNode(GraphExploration.Edge edge) {
@@ -262,6 +263,14 @@ public final class PathPropertyFunctions {
     /** path:shortest, path:all and path:allShortest. */
     private static final class Paths extends Base {
         private final Kind kind;
+
+        private static Node intNode(int value) {
+            return NodeValue.makeInteger(value).asNode();
+        }
+
+        private static Node predicate(GraphExploration.Edge edge) {
+            return edge == null ? null : edge.quad().getPredicate();
+        }
 
         Paths(Kind kind) {
             super(switch (kind) {
@@ -284,51 +293,55 @@ public final class PathPropertyFunctions {
             int next = shortest ? 3 : 4;
             GraphExploration.Options options =
                     options(in, next + 1, hops, direction(in, next, GraphExploration.Direction.OUT));
-            List<GraphExploration.Path> paths;
-            GraphExploration.Status status;
-            String reason;
-            if (shortest) {
-                GraphExploration.Result result = GraphExploration.shortestPath(execCxt.getDataset(), from, to, options,
-                                                                               cancelled(execCxt));
-                status = result.status();
-                reason = result.limitReason();
-                paths = result.status() == GraphExploration.Status.FOUND ?
-                        List.of(new GraphExploration.Path(result.nodes(), result.edges())) : List.of();
-            } else {
-                if (maxPaths < 1 || maxPaths > GraphExploration.MAX_PATHS) {
-                    throw error("maxPaths must be between 1 and " + GraphExploration.MAX_PATHS);
-                }
-                GraphExploration.PathsResult result =
-                        GraphExploration.allPaths(execCxt.getDataset(), from, to, options, maxPaths,
-                                                  this.kind == Kind.ALL_SHORTEST, cancelled(execCxt));
-                status = result.status();
-                reason = result.limitReason();
-                paths = result.paths();
-            }
-
+            GraphExploration.PathsResult result = search(execCxt, from, to, options, maxPaths);
             List<Node> out = argObject.getArgList();
             int dataColumns = shortest ? 6 : 7;
-            checkStatus(out, dataColumns, status, reason);
+            checkStatus(out, dataColumns, result.status(), result.limitReason());
             List<Binding> rows = new ArrayList<>();
-            if (paths.isEmpty()) {
-                emptyResult(rows, binding, out, dataColumns, status, reason);
+            if (result.paths().isEmpty()) {
+                emptyResult(rows, binding, out, dataColumns, result.status(), result.limitReason());
             }
-            for (int p = 0; p < paths.size(); p++) {
-                GraphExploration.Path path = paths.get(p);
-                for (int i = 0; i < path.nodes().size(); i++) {
-                    GraphExploration.Edge edge = i == 0 ? null : path.edges().get(i - 1);
-                    Node[] row = { intNode(path.length()), intNode(i), path.nodes().get(i), predicate(edge),
-                                   graph(edge), directionNode(edge) };
-                    if (!shortest) {
-                        Node[] withPath = new Node[row.length + 1];
-                        withPath[0] = intNode(p);
-                        System.arraycopy(row, 0, withPath, 1, row.length);
-                        row = withPath;
-                    }
-                    rows.add(bind(binding, out, withStatus(row, status, reason)));
-                }
+            for (int p = 0; p < result.paths().size(); p++) {
+                addPathRows(rows, binding, out, result, p, shortest);
             }
             return rows(rows, execCxt);
+        }
+
+        private GraphExploration.PathsResult search(ExecutionContext execCxt, Node from, Node to,
+                                                    GraphExploration.Options options, int maxPaths) {
+            if (this.kind == Kind.SHORTEST) {
+                GraphExploration.Result result = GraphExploration.shortestPath(execCxt.getDataset(), from, to, options,
+                                                                               cancelled(execCxt));
+                List<GraphExploration.Path> paths = result.status() == GraphExploration.Status.FOUND ?
+                        List.of(new GraphExploration.Path(result.nodes(), result.edges())) : List.of();
+                return new GraphExploration.PathsResult(result.status(), paths, result.limitReason(), result.examinedEdges());
+            }
+            if (maxPaths < 1 || maxPaths > GraphExploration.MAX_PATHS) {
+                throw error("maxPaths must be between 1 and " + GraphExploration.MAX_PATHS);
+            }
+            return GraphExploration.allPaths(execCxt.getDataset(), from, to, options, maxPaths,
+                                             this.kind == Kind.ALL_SHORTEST, cancelled(execCxt));
+        }
+
+        private static void addPathRows(List<Binding> rows, Binding binding, List<Node> out,
+                                        GraphExploration.PathsResult result, int pathIndex, boolean shortest) {
+            GraphExploration.Path path = result.paths().get(pathIndex);
+            for (int i = 0; i < path.nodes().size(); i++) {
+                GraphExploration.Edge edge = i == 0 ? null : path.edges().get(i - 1);
+                Node[] row = { intNode(path.length()), intNode(i), path.nodes().get(i), predicate(edge),
+                               graph(edge), directionNode(edge) };
+                if (!shortest) {
+                    row = prependPathIndex(row, pathIndex);
+                }
+                rows.add(bind(binding, out, withStatus(row, result.status(), result.limitReason())));
+            }
+        }
+
+        private static Node[] prependPathIndex(Node[] row, int pathIndex) {
+            Node[] withPath = new Node[row.length + 1];
+            withPath[0] = intNode(pathIndex);
+            System.arraycopy(row, 0, withPath, 1, row.length);
+            return withPath;
         }
     }
 
