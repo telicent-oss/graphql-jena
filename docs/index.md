@@ -15,6 +15,9 @@ modules here.
 Stores that can answer common graph questions, such as counting a node's relationships, in their own engine may
 provide the optional [Graph Access](graph-access.md) interface.
 
+Both the Traversal and Telicent Graph schemas offer [bounded neighbourhood and path queries](exploration.md), also
+available as SPARQL property functions.
+
 ### Telicent GraphQL Schema
 
 The `telicent-graph-schema` module provides a Telicent specific schema and associated execution logic for use by our

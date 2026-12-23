@@ -65,6 +65,9 @@ See the [Fuseki Module](docs/fuseki-module.md) for more detailed configuration i
 Please refer to the full [Documentation](docs/index.md) for more detailed usage examples and explanations of how you can
 use the APIs provided in these modules to implement your own GraphQL Schemas over Jena `DatasetGraph`'s.
 
+See [Neighbourhoods and paths](docs/exploration.md) for bounded graph exploration available in both the
+Traversal and Telicent Graph schemas, and as SPARQL property functions.
+
 ### Depending on these Modules
 
 To use these modules in your own projects just declare an appropriate dependency.  For example using Maven:

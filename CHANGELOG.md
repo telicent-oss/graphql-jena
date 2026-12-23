@@ -18,6 +18,15 @@
     hub nodes, as a page of relationships with their counts does, no longer holds every hub's relationships until it
     ends; over TDB2 this is what ran out of heap at 64 concurrent clients on a 100M quad dataset. (TC-787)
 - New features:
+  - Added bounded `neighbourhood`, `shortestPath` and `allPaths` queries to the Traversal and Telicent Graph schemas,
+    backed by a shared dataset-based search. `allPaths` lists simple paths shortest first, or with `shortestOnly`
+    only the shortest ones. Results retain statement graph identity and distinguish exhausted search budgets from
+    missing paths. Traversal uses the caller's dataset without bypassing visibility filters.
+  - Added the SPARQL property functions `path:shortest`, `path:all`, `path:allShortest` and `path:neighbourhood`
+    (`http://telicent.io/path#`), registered by the Fuseki module, which run the same searches over the query's own
+    dataset. See [Neighbourhoods and paths](docs/exploration.md).
+    SPARQL callers can select a named graph with `path:graph <IRI>` and request trailing status and limit-reason
+    outputs to retain partial results; calls without status now reject all truncation, including `MAX_PATHS`.
   - Added the optional `GraphAccess` interface in `graphql-jena-core`, through which a store can count and page a
     node's relationships in its own engine.  A store that supports it places an implementation in the dataset's
     context under `GraphAccess.SYMBOL`; the Telicent Graph Schema's relationship count and relationship fetchers then

@@ -13,6 +13,7 @@
 package io.telicent.jena.graphql.fuseki;
 
 import io.telicent.jena.graphql.execution.DatasetExecutor;
+import io.telicent.jena.graphql.exploration.PathPropertyFunctions;
 import org.apache.jena.fuseki.Fuseki;
 import org.apache.jena.fuseki.server.Operation;
 import org.apache.jena.fuseki.server.OperationRegistry;
@@ -40,13 +41,16 @@ public class SysGraphQL {
                             "GraphQL Query using a configurable GraphQLExecutor");
 
     /**
-     * Ensures that the GraphQL module is properly initialised
+     * Ensures that the GraphQL module is properly initialised, including the SPARQL path property functions (see
+     * {@link PathPropertyFunctions})
      */
     public static void init() {
         boolean initialized = INITIALIZED.getAndSet(true);
         if (initialized) {
             return;
         }
+        // SPARQL path:shortest, path:all, path:allShortest and path:neighbourhood, over each query's own dataset
+        PathPropertyFunctions.register();
         // GraphQL Actions for Fuseki
         try {
             ActionService graphQL = new ActionGraphQL(new DatasetExecutor(DatasetGraphFactory.empty()));

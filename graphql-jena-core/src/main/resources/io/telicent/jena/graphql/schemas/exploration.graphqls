@@ -1,0 +1,38 @@
+# Shared by the generic Traversal schema and the Telicent Graph Query schema.
+enum ExplorationDirection { OUT IN BOTH }
+enum ExplorationStatus { FOUND NOT_FOUND COMPLETE LIMIT_REACHED }
+
+type ExplorationTerm {
+    kind: String!
+    value: String!
+}
+
+type ExplorationEdge {
+    subject: ExplorationTerm!
+    predicate: String!
+    object: ExplorationTerm!
+    graph: String # null denotes the default graph
+    direction: ExplorationDirection!
+}
+
+type ExplorationResult {
+    status: ExplorationStatus!
+    limitReason: String
+    examinedEdges: Int!
+    length: Int # number of hops, only when a path was found
+    nodes: [ExplorationTerm!]!
+    edges: [ExplorationEdge!]!
+}
+
+type ExplorationPath {
+    length: Int! # number of hops
+    nodes: [ExplorationTerm!]!
+    edges: [ExplorationEdge!]!
+}
+
+type ExplorationPaths {
+    status: ExplorationStatus!
+    limitReason: String
+    examinedEdges: Int!
+    paths: [ExplorationPath!]! # shortest first; LIMIT_REACHED can carry the paths found before the limit
+}
