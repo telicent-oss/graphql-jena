@@ -99,6 +99,20 @@ type SearchResults {
 }
 
 type Query {
+    # Resource-only traversal. Limits are per field; results explicitly indicate incomplete searches.
+    neighbourhood(node: String!, depth: Int! = 1, direction: ExplorationDirection! = BOTH,
+                  predicates: [String!]! = [], graph: String, maxNodes: Int! = 1000,
+                  maxEdges: Int! = 2000, maxExaminedEdges: Int! = 10000,
+                  timeoutMs: Int! = 1000): ExplorationResult!
+    shortestPath(from: String!, to: String!, maxHops: Int! = 6, direction: ExplorationDirection! = OUT,
+                 predicates: [String!]! = [], graph: String, maxNodes: Int! = 1000,
+                 maxEdges: Int! = 2000, maxExaminedEdges: Int! = 10000,
+                 timeoutMs: Int! = 1000): ExplorationResult!
+    allPaths(from: String!, to: String!, maxHops: Int! = 4, maxPaths: Int! = 10, shortestOnly: Boolean! = false,
+             direction: ExplorationDirection! = OUT, predicates: [String!]! = [], graph: String,
+             maxNodes: Int! = 1000, maxEdges: Int! = 2000, maxExaminedEdges: Int! = 10000,
+             timeoutMs: Int! = 1000): ExplorationPaths!
+
     search(
         graph: String
         searchTerm: String!

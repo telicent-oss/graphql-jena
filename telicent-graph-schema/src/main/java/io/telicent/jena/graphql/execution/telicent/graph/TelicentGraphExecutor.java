@@ -16,6 +16,7 @@ import graphql.schema.PropertyDataFetcher;
 import graphql.schema.idl.NaturalEnumValuesProvider;
 import graphql.schema.idl.RuntimeWiring;
 import graphql.schema.idl.TypeDefinitionRegistry;
+import io.telicent.jena.graphql.exploration.ExplorationFetcher;
 import io.telicent.jena.graphql.execution.AbstractDatasetExecutor;
 import io.telicent.jena.graphql.fetchers.telicent.graph.*;
 import io.telicent.jena.graphql.schemas.models.EdgeDirection;
@@ -60,6 +61,9 @@ public class TelicentGraphExecutor extends AbstractDatasetExecutor {
         return RuntimeWiring.newRuntimeWiring()
                             .type("Query",
                                   t -> t.dataFetcher(TelicentGraphSchema.QUERY_SINGLE_NODE, new StartingNodesFetcher(false))
+                                        .dataFetcher("neighbourhood", new ExplorationFetcher(e -> ((TelicentExecutionContext) e.getLocalContext()).getDatasetGraph()))
+                                        .dataFetcher("shortestPath", new ExplorationFetcher(e -> ((TelicentExecutionContext) e.getLocalContext()).getDatasetGraph()))
+                                        .dataFetcher("allPaths", new ExplorationFetcher(e -> ((TelicentExecutionContext) e.getLocalContext()).getDatasetGraph()))
                                         .dataFetcher(TelicentGraphSchema.QUERY_MULTIPLE_NODES, new StartingNodesFetcher(true))
                                         .dataFetcher(TelicentGraphSchema.QUERY_SEARCH, new StartingSearchFetcher())
                                         .dataFetcher(TelicentGraphSchema.QUERY_SEARCH_WITH_METADATA, new StartingSearchWithMetadataFetcher()).enumValues(nodeKinds)

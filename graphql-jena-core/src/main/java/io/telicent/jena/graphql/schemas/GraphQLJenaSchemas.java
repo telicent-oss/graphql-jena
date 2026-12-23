@@ -25,6 +25,9 @@ public class GraphQLJenaSchemas {
 
     private GraphQLJenaSchemas() {}
 
+    /** Shared bounded exploration result types. */
+    public static final String EXPLORATION = "/io/telicent/jena/graphql/schemas/exploration.graphqls";
+
     /**
      * The classpath resource containing our Core GraphQL Schema
      */
@@ -80,6 +83,6 @@ public class GraphQLJenaSchemas {
      * @throws graphql.schema.idl.errors.SchemaProblem If the schema is invalid
      */
     public static TypeDefinitionRegistry loadTraversalSchema() throws IOException {
-        return loadSchema(CORE, TRAVERSAL);
+        return loadSchema(CORE, TRAVERSAL, EXPLORATION);
     }
 }

@@ -15,6 +15,7 @@ package io.telicent.jena.graphql.execution;
 import graphql.schema.idl.NaturalEnumValuesProvider;
 import graphql.schema.idl.RuntimeWiring;
 import graphql.schema.idl.TypeDefinitionRegistry;
+import io.telicent.jena.graphql.exploration.ExplorationFetcher;
 import io.telicent.jena.graphql.fetchers.TraversalEdgesFetcher;
 import io.telicent.jena.graphql.fetchers.TraversalStartsFetcher;
 import io.telicent.jena.graphql.schemas.models.EdgeDirection;
@@ -52,6 +53,9 @@ public class TraversalExecutor extends AbstractDatasetExecutor {
         return RuntimeWiring.newRuntimeWiring()
                 .type(TraversalSchema.TRAVERSAL_QUERY_TYPE,
                       t -> t.dataFetcher(TraversalSchema.NODES_FIELD, new TraversalStartsFetcher())
+                            .dataFetcher("neighbourhood", new ExplorationFetcher(e -> e.getLocalContext()))
+                            .dataFetcher("shortestPath", new ExplorationFetcher(e -> e.getLocalContext()))
+                            .dataFetcher("allPaths", new ExplorationFetcher(e -> e.getLocalContext()))
                             .enumValues(edgeDirections))
                 .type(TraversalSchema.TRAVERSAL_NODE_TYPE,
                       t -> t.dataFetcher(TraversalSchema.INCOMING_FIELD, edgesFetcher)

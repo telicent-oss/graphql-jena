@@ -47,7 +47,7 @@ public class TelicentGraphSchema {
      * @throws graphql.schema.idl.errors.SchemaProblem If the schema is invalid
      */
     public static TypeDefinitionRegistry loadTelicentGraphSchema() throws IOException {
-        return GraphQLJenaSchemas.loadSchema(SCHEMA_RESOURCE);
+        return GraphQLJenaSchemas.loadSchema(SCHEMA_RESOURCE, GraphQLJenaSchemas.EXPLORATION);
     }
 
     /**
