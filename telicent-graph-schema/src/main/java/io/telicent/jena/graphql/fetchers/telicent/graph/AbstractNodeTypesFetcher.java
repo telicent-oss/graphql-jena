@@ -13,12 +13,15 @@
 package io.telicent.jena.graphql.fetchers.telicent.graph;
 
 import graphql.schema.DataFetchingEnvironment;
+import io.telicent.jena.graphql.access.*;
 import io.telicent.jena.graphql.schemas.telicent.graph.models.TelicentGraphNode;
 import io.telicent.jena.graphql.schemas.telicent.graph.models.inputs.Filter;
 import org.apache.jena.graph.Node;
 import org.apache.jena.sparql.core.DatasetGraph;
+import org.apache.jena.vocabulary.RDF;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
 /**
@@ -29,6 +32,10 @@ import java.util.stream.Stream;
 @SuppressWarnings("java:S119")
 public abstract class AbstractNodeTypesFetcher<TOutput>
         extends AbstractPagingFetcher<TelicentGraphNode, Node, TOutput> {
+    /**
+     * A node's declared types as a path: {@code rdf:type} from the node, to URIs and blank nodes
+     */
+    static final Path TYPES = Path.of(Step.out(RDF.type.asNode()).to(EndKind.NODE));
 
     /**
      * Default constructor
@@ -66,5 +73,13 @@ public abstract class AbstractNodeTypesFetcher<TOutput>
      */
     protected List<Node> loadNodeTypes(DatasetGraph dsg, TelicentGraphNode node) {
         return NodeTypes.load(dsg, node.getNode());
+    }
+
+    @Override
+    protected CompletableFuture<TOutput> batched(DataFetchingEnvironment environment, GraphAccessLoaders loaders,
+                                                 DatasetGraph dsg, TelicentGraphNode node, List<Filter> filters) {
+        return loaders.follow(TYPES, node.getNode())
+                      .thenApply(ends -> map(environment, dsg, node,
+                                             applyLimitAndOffset(environment, ends.stream().map(End::node))));
     }
 }

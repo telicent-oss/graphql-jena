@@ -16,12 +16,14 @@ import graphql.schema.PropertyDataFetcher;
 import graphql.schema.idl.NaturalEnumValuesProvider;
 import graphql.schema.idl.RuntimeWiring;
 import graphql.schema.idl.TypeDefinitionRegistry;
+import io.telicent.jena.graphql.access.GraphAccessLoaders;
 import io.telicent.jena.graphql.execution.AbstractDatasetExecutor;
 import io.telicent.jena.graphql.fetchers.telicent.graph.*;
 import io.telicent.jena.graphql.schemas.models.EdgeDirection;
 import io.telicent.jena.graphql.schemas.telicent.graph.TelicentGraphSchema;
 import io.telicent.jena.graphql.schemas.telicent.graph.models.SearchType;
 import org.apache.jena.sparql.core.DatasetGraph;
+import org.dataloader.DataLoaderRegistry;
 
 import java.io.IOException;
 import java.util.Map;
@@ -67,11 +69,11 @@ public class TelicentGraphExecutor extends AbstractDatasetExecutor {
                                         .dataFetcher(TelicentGraphSchema.QUERY_GET_ALL_ENTITIES, new AllEntitiesFetcher())
                             )
                             .type(TelicentGraphSchema.TYPE_NODE,
-                                  t -> t.dataFetcher(TelicentGraphSchema.FIELD_TYPES, new NodeTypesFetcher())
-                                        .dataFetcher(TelicentGraphSchema.FIELD_PROPERTIES, new LiteralPropertiesFetcher())
+                                  t -> t.dataFetcher(TelicentGraphSchema.FIELD_TYPES, new BatchingFetcher<>(new NodeTypesFetcher()))
+                                        .dataFetcher(TelicentGraphSchema.FIELD_PROPERTIES, new BatchingFetcher<>(new LiteralPropertiesFetcher()))
                                         .dataFetcher(TelicentGraphSchema.FIELD_INBOUND_RELATIONSHIPS, new RelationshipsFetcher(EdgeDirection.IN))
                                         .dataFetcher(TelicentGraphSchema.FIELD_OUTBOUND_RELATIONSHIPS, new RelationshipsFetcher(EdgeDirection.OUT))
-                                        .dataFetcher(TelicentGraphSchema.FIELD_INSTANCES, new InstancesFetcher())
+                                        .dataFetcher(TelicentGraphSchema.FIELD_INSTANCES, new BatchingFetcher<>(new InstancesFetcher()))
                                         .dataFetcher(TelicentGraphSchema.FIELD_RELATIONSHIP_COUNTS, nodePlaceholderFetcher)
                                         .dataFetcher(TelicentGraphSchema.FIELD_RELATIONSHIP_FACETS, nodePlaceholderFetcher)
                             )
@@ -83,11 +85,11 @@ public class TelicentGraphExecutor extends AbstractDatasetExecutor {
                                         .dataFetcher(TelicentGraphSchema.FIELD_RANGE_ID, new PropertyDataFetcher<String>("rangeId"))
                             )
                             .type(TelicentGraphSchema.TYPE_RELATIONSHIP_COUNTS,
-                                        t -> t.dataFetcher(TelicentGraphSchema.FIELD_INBOUND_RELATIONSHIPS, new RelationshipCountsFetcher(EdgeDirection.IN))
-                                              .dataFetcher(TelicentGraphSchema.FIELD_OUTBOUND_RELATIONSHIPS, new RelationshipCountsFetcher(EdgeDirection.OUT))
-                                              .dataFetcher(TelicentGraphSchema.FIELD_INSTANCES, new InstancesCountFetcher())
-                                              .dataFetcher(TelicentGraphSchema.FIELD_TYPES, new NodeTypeCountsFetcher())
-                                              .dataFetcher(TelicentGraphSchema.FIELD_PROPERTIES, new LiteralsCountFetcher())
+                                        t -> t.dataFetcher(TelicentGraphSchema.FIELD_INBOUND_RELATIONSHIPS, new BatchingFetcher<>(new RelationshipCountsFetcher(EdgeDirection.IN)))
+                                              .dataFetcher(TelicentGraphSchema.FIELD_OUTBOUND_RELATIONSHIPS, new BatchingFetcher<>(new RelationshipCountsFetcher(EdgeDirection.OUT)))
+                                              .dataFetcher(TelicentGraphSchema.FIELD_INSTANCES, new BatchingFetcher<>(new InstancesCountFetcher()))
+                                              .dataFetcher(TelicentGraphSchema.FIELD_TYPES, new BatchingFetcher<>(new NodeTypeCountsFetcher()))
+                                              .dataFetcher(TelicentGraphSchema.FIELD_PROPERTIES, new BatchingFetcher<>(new LiteralsCountFetcher()))
                             )
                             // The facets are a bit of a workaround
                             // We want to lazily compute the facet information BUT it's nested two levels beneath our
@@ -120,6 +122,19 @@ public class TelicentGraphExecutor extends AbstractDatasetExecutor {
                                   t -> t.dataFetcher(TelicentGraphSchema.FIELD_RELATIONS, new StateRelationshipCountsFetcher())
                             );
         //@formatter:on
+    }
+
+    /**
+     * Creates the request's {@link GraphAccessLoaders} if the dataset offers a
+     * {@link io.telicent.jena.graphql.access.GraphAccess}, so that fields such as {@code types} and {@code properties}
+     * are fetched for every node of a level in one call; otherwise none, and every fetcher works as it always has
+     *
+     * @param dsg The Dataset Graph the query will operate over
+     * @return Loaders, or {@code null}
+     */
+    @Override
+    protected DataLoaderRegistry createDataLoaderRegistry(DatasetGraph dsg) {
+        return GraphAccessLoaders.forDataset(dsg);
     }
 
     @Override

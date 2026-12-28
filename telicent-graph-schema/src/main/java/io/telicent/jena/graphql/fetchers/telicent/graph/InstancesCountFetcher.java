@@ -13,11 +13,15 @@
 package io.telicent.jena.graphql.fetchers.telicent.graph;
 
 import graphql.schema.DataFetchingEnvironment;
+import io.telicent.jena.graphql.access.GraphAccessLoaders;
 import io.telicent.jena.graphql.schemas.telicent.graph.models.NodePlaceholder;
 import io.telicent.jena.graphql.schemas.telicent.graph.models.TelicentGraphNode;
+import io.telicent.jena.graphql.schemas.telicent.graph.models.inputs.Filter;
 import org.apache.jena.graph.Node;
 import org.apache.jena.sparql.core.DatasetGraph;
 
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
 /**
@@ -49,5 +53,11 @@ public class InstancesCountFetcher extends AbstractInstancesFetcher<Integer> {
     protected Stream<Node> applyLimitAndOffset(DataFetchingEnvironment environment, Stream<Node> stream) {
         // Want the full count so don't apply paging
         return stream;
+    }
+
+    @Override
+    protected CompletableFuture<Integer> batched(DataFetchingEnvironment environment, GraphAccessLoaders loaders,
+                                                 DatasetGraph dsg, TelicentGraphNode node, List<Filter> filters) {
+        return loaders.countFollow(INSTANCES, node.getNode()).thenApply(Math::toIntExact);
     }
 }

@@ -298,4 +298,270 @@ public abstract class AbstractGraphAccessTests {
         // When and Then
         read(dsg, () -> access.relationships(dsg, HUB, EdgeDirection.OUT, null, 0, -1).count());
     }
+
+    // ------------------------------------------------------------------ follow
+
+    /**
+     * Random quads over few terms, so triples repeat across graphs and paths run several hops: URIs, blank nodes and
+     * literals as objects, the odd literal as a subject
+     *
+     * @param seed Seed
+     * @return Quads
+     */
+    protected static List<Quad> pathQuads(long seed) {
+        Random r = new Random(seed);
+        Node[] graphs = { Quad.defaultGraphIRI, G1, G2 };
+        Node[] predicates = { KNOWS, LIKES, NAME };
+        List<Quad> quads = new ArrayList<>();
+        for (int i = 0; i < 300; i++) {
+            Node s = pathTerm(r.nextInt(12));
+            if (s.isLiteral() && r.nextInt(10) != 0) {
+                s = pathTerm(4 * r.nextInt(3));
+            }
+            quads.add(Quad.create(graphs[r.nextInt(3)], s, predicates[r.nextInt(3)], pathTerm(r.nextInt(12))));
+        }
+        return quads;
+    }
+
+    private static Node pathTerm(int i) {
+        return switch (i % 4) {
+            case 0 -> uri("t" + i);
+            case 1 -> NodeFactory.createBlankNode("t" + i);
+            case 2 -> NodeFactory.createLiteralString("t" + i);
+            default -> NodeFactory.createLiteralDT(Integer.toString(i), XSDDatatype.XSDinteger);
+        };
+    }
+
+    private static List<Node> pathStarts() {
+        List<Node> starts = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            starts.add(pathTerm(i));
+        }
+        starts.add(ABSENT);
+        starts.add(pathTerm(4));
+        return starts;
+    }
+
+    private record Hit(int branch, Node predicate, Node node) {
+    }
+
+    private record Link(Node predicate, Node end) {
+    }
+
+    private static Set<Link> oracleChain(Set<Triple> triples, List<Step> steps, Node start) {
+        Set<Node> nodes = Set.of(start);
+        Set<Link> links = Set.of();
+        for (Step step : steps) {
+            links = new HashSet<>();
+            for (Triple t : triples) {
+                boolean out = step.direction() == EdgeDirection.OUT;
+                Node from = out ? t.getSubject() : t.getObject();
+                Node to = out ? t.getObject() : t.getSubject();
+                boolean kind = switch (step.kind()) {
+                    case ANY -> true;
+                    case NODE -> to.isURI() || to.isBlank();
+                    case LITERAL -> to.isLiteral();
+                };
+                boolean predicate = step.predicates().isEmpty() || step.predicates().contains(t.getPredicate());
+                if (nodes.contains(from) && kind && predicate) {
+                    links.add(new Link(t.getPredicate(), to));
+                }
+            }
+            nodes = new HashSet<>();
+            for (Link l : links) {
+                nodes.add(l.end());
+            }
+        }
+        return links;
+    }
+
+    /**
+     * The expected ends of one start, computed from the triples: one set of hits per trunk end (one set without
+     * branches), empty sets left out, since group numbers are an implementation's own
+     */
+    private static Set<Set<Hit>> oracle(Set<Triple> triples, Node start, Path path) {
+        Set<Set<Hit>> groups = new HashSet<>();
+        List<Node> trunkEnds = new ArrayList<>();
+        if (path.branches().isEmpty()) {
+            trunkEnds.add(null);
+        } else if (path.steps().isEmpty()) {
+            trunkEnds.add(start);
+        } else {
+            oracleChain(triples, path.steps(), start).forEach(l -> trunkEnds.add(l.end()));
+        }
+        for (Node trunkEnd : new LinkedHashSet<>(trunkEnds)) {
+            Set<Hit> hits = new HashSet<>();
+            List<List<Step>> chains = path.branches().isEmpty() ? List.of(path.steps()) : path.branches();
+            for (int b = 0; b < chains.size(); b++) {
+                for (Link l : oracleChain(triples, chains.get(b), trunkEnd == null ? start : trunkEnd)) {
+                    if (!(path.excludeStart() && l.end().equals(start))) {
+                        hits.add(new Hit(b, path.withPredicate() ? l.predicate() : null, l.end()));
+                    }
+                }
+            }
+            if (!hits.isEmpty()) {
+                groups.add(hits);
+            }
+        }
+        return groups;
+    }
+
+    private static Set<Set<Hit>> grouped(List<End> ends) {
+        Map<Integer, Set<Hit>> byGroup = new HashMap<>();
+        for (End e : ends) {
+            byGroup.computeIfAbsent(e.group(), g -> new HashSet<>()).add(new Hit(e.branch(), e.predicate(), e.node()));
+        }
+        return new HashSet<>(byGroup.values());
+    }
+
+    private static Step randomStep(Random r) {
+        List<Node> predicates = switch (r.nextInt(4)) {
+            case 0 -> List.of();
+            case 1, 2 -> List.of(List.of(KNOWS, LIKES, NAME).get(r.nextInt(3)));
+            default -> List.of(KNOWS, NAME, ABSENT);
+        };
+        return new Step(predicates, r.nextInt(3) == 0 ? EdgeDirection.IN : EdgeDirection.OUT,
+                        EndKind.values()[r.nextInt(3)]);
+    }
+
+    private static Path randomPath(Random r) {
+        boolean branched = r.nextInt(4) == 0;
+        int trunk = branched ? r.nextInt(3) : 1 + r.nextInt(3);
+        List<Step> steps = new ArrayList<>();
+        for (int i = 0; i < trunk; i++) {
+            steps.add(randomStep(r));
+        }
+        List<List<Step>> branches = new ArrayList<>();
+        if (branched) {
+            for (int b = 0; b < 2 + r.nextInt(2); b++) {
+                List<Step> chain = new ArrayList<>();
+                for (int i = 0; i < 1 + r.nextInt(2); i++) {
+                    chain.add(randomStep(r));
+                }
+                branches.add(chain);
+            }
+        }
+        return new Path(steps, branches, r.nextInt(3) == 0, r.nextBoolean(), 0, 0);
+    }
+
+    @Test
+    public void givenRandomPaths_whenFollowing_thenEndsAreThoseReachedHopByHop() {
+        // Given
+        List<Quad> quads = pathQuads(17);
+        Set<Triple> triples = new HashSet<>();
+        quads.forEach(q -> triples.add(q.asTriple()));
+        DatasetGraph dsg = createDataset(quads);
+        GraphAccess access = createAccess(dsg);
+        List<Node> starts = pathStarts();
+        Random r = new Random(23);
+        int reached = 0;
+
+        for (int k = 0; k < 150; k++) {
+            Path path = randomPath(r);
+
+            // When
+            List<List<End>> ends = read(dsg, () -> access.follow(dsg, starts, path));
+            long[] counts = read(dsg, () -> access.countFollow(dsg, starts, path));
+
+            // Then
+            Assert.assertEquals(ends.size(), starts.size());
+            Assert.assertEquals(counts.length, starts.size() * path.outputs());
+            for (int i = 0; i < starts.size(); i++) {
+                List<End> have = ends.get(i);
+                Assert.assertEquals(grouped(have), oracle(triples, starts.get(i), path), "start " + i + ", " + path);
+                Assert.assertEquals(new HashSet<>(have).size(), have.size(), "each end once, " + path);
+                for (int b = 0; b < path.outputs(); b++) {
+                    int branch = b;
+                    Assert.assertEquals(counts[i * path.outputs() + b],
+                                        have.stream().filter(e -> e.branch() == branch).count(),
+                                        "count, start " + i + " branch " + b + ", " + path);
+                }
+                if (!have.isEmpty()) {
+                    reached++;
+                }
+            }
+        }
+        Assert.assertTrue(reached > 150, "the random paths reach something: " + reached);
+    }
+
+    @Test
+    public void givenPagedPaths_whenFollowing_thenPagesAreStableSlicesOfTheWholeList() {
+        // Given
+        DatasetGraph dsg = createDataset(pathQuads(29));
+        GraphAccess access = createAccess(dsg);
+        List<Node> starts = pathStarts();
+        Random r = new Random(31);
+
+        for (int k = 0; k < 60; k++) {
+            Path whole = randomPath(r);
+            if (!whole.branches().isEmpty()) {
+                continue;
+            }
+            List<List<End>> all = read(dsg, () -> access.follow(dsg, starts, whole));
+            for (int limit : new int[] { 1, 2, 5 }) {
+                for (int i = 0; i < starts.size(); i++) {
+                    List<End> list = all.get(i);
+                    Node start = starts.get(i);
+
+                    // When
+                    List<End> paged = new ArrayList<>();
+                    for (int offset = 0; offset <= list.size(); offset += limit) {
+                        Path page = whole.page(offset, limit);
+                        paged.addAll(read(dsg, () -> access.follow(dsg, List.of(start), page)).get(0));
+                    }
+
+                    // Then
+                    Assert.assertEquals(paged, list, "pages of " + limit + ", start " + i + ", " + whole);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void givenNoStarts_whenFollowing_thenNothing() {
+        // Given
+        DatasetGraph dsg = createDataset(testQuads());
+        GraphAccess access = createAccess(dsg);
+        Path path = Path.of(Step.out(KNOWS));
+
+        // When and Then
+        Assert.assertEquals(read(dsg, () -> access.follow(dsg, List.of(), path)), List.of());
+        Assert.assertEquals(read(dsg, () -> access.countFollow(dsg, List.of(), path)).length, 0);
+    }
+
+    @Test
+    public void givenTwoSteps_whenFollowingFromTheHub_thenTheMiddleIsNotReturned() {
+        // Given: the hub knows or likes n0..n24, and each of them knows or likes the hub back
+        DatasetGraph dsg = createDataset(testQuads());
+        GraphAccess access = createAccess(dsg);
+        Path there = Path.of(Step.out(KNOWS), Step.out(KNOWS));
+
+        // When
+        List<End> ends = read(dsg, () -> access.follow(dsg, List.of(HUB), there)).get(0);
+        List<End> excluded = read(dsg, () -> access.follow(dsg, List.of(HUB), there.excludingStart())).get(0);
+
+        // Then
+        Assert.assertEquals(ends, List.of(new End(HUB, null, 0, 0)));
+        Assert.assertEquals(excluded, List.of());
+    }
+
+    @Test(expectedExceptions = IllegalArgumentException.class)
+    public void givenAPathWithOneBranch_whenCreated_thenRejected() {
+        Path.of(Step.out()).branches(List.of(Step.out()));
+    }
+
+    @Test(expectedExceptions = IllegalArgumentException.class)
+    public void givenBranchesAndALimit_whenCreated_thenRejected() {
+        Path.of(Step.out()).branches(List.of(Step.out()), List.of(Step.in())).page(0, 5);
+    }
+
+    @Test(expectedExceptions = IllegalArgumentException.class)
+    public void givenAWildcardStart_whenFollowing_thenRejected() {
+        // Given
+        DatasetGraph dsg = createDataset(testQuads());
+        GraphAccess access = createAccess(dsg);
+
+        // When and Then
+        read(dsg, () -> access.follow(dsg, List.of(Node.ANY), Path.of(Step.out())));
+    }
 }

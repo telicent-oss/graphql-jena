@@ -14,11 +14,16 @@ package io.telicent.jena.graphql.fetchers.telicent.graph;
 
 import graphql.schema.DataFetcher;
 import graphql.schema.DataFetchingEnvironment;
+import io.telicent.jena.graphql.access.End;
+import io.telicent.jena.graphql.access.GraphAccessLoaders;
+import io.telicent.jena.graphql.access.Path;
 import io.telicent.jena.graphql.schemas.telicent.graph.models.TelicentGraphNode;
+import io.telicent.jena.graphql.schemas.telicent.graph.models.inputs.Filter;
 import org.apache.jena.graph.Node;
 import org.apache.jena.sparql.core.DatasetGraph;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
 /**
@@ -39,5 +44,15 @@ public class InstancesFetcher
     protected List<TelicentGraphNode> map(DataFetchingEnvironment environment, DatasetGraph dsg,
                                           TelicentGraphNode source, Stream<Node> input) {
         return input.map(n -> new TelicentGraphNode(n, dsg.prefixes())).toList();
+    }
+
+    @Override
+    protected CompletableFuture<List<TelicentGraphNode>> batched(DataFetchingEnvironment environment,
+                                                                 GraphAccessLoaders loaders, DatasetGraph dsg,
+                                                                 TelicentGraphNode source, List<Filter> filters) {
+        // Paged in the store, so a class with many instances is never listed whole
+        Path page = INSTANCES.page(getSkip(environment), getLimit(environment));
+        return loaders.follow(page, source.getNode())
+                      .thenApply(ends -> map(environment, dsg, source, ends.stream().map(End::node)));
     }
 }
