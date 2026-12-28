@@ -122,7 +122,7 @@
         <!-- CVE-2026-1605 -->
         <dependency.jetty>12.1.16</dependency.jetty>
         <!-- CVE-2026-108106, CVE-2026-93451 -->
-        <dependency.snappy>1.1.10.12</dependency.snappy>
+        <dependency.snappy>1.1.10.13</dependency.snappy>
 
         <!-- Build configuration -->
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
